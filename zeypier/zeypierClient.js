@@ -95,16 +95,16 @@ function createOverlayMarkup() {
               <circle cx="12" cy="20" r="1"></circle>
             </svg>
           </div>
-          <h1 class="zp-headline">自宅PCリモート接続</h1>
-          <p id="zp-connect-desc" class="zp-body">FlickMemo と同じ Google アカウントで自宅PCへ P2P 接続します。</p>
+          <h1 class="zp-headline">PC 接続</h1>
+          <p id="zp-connect-desc" class="zp-body">FlickMemo と同じ Google アカウントで待機中の自宅 PC に直接つなぎ、画面表示と遠隔操作を行います。</p>
           <div class="zp-surface-box">
             <span id="zp-host-dot" class="zp-status-dot"></span>
             <span id="zp-host-status-text">自宅PCの状態を確認中...</span>
           </div>
           <div id="zp-net-info" class="zp-mono-box zp-hidden">経路情報: 待機中</div>
-          <button id="zp-connect-btn" type="button" class="zp-filled-btn full" disabled>自宅PCへ P2P 接続</button>
+          <button id="zp-connect-btn" type="button" class="zp-filled-btn full" disabled>接続する</button>
           <div style="display:flex;justify-content:center;">
-            <button id="zp-setup-tools-btn" type="button" class="zp-text-btn">通信詳細・ログ</button>
+            <button id="zp-setup-tools-btn" type="button" class="zp-text-btn">詳細・ログ</button>
           </div>
         </section>
 
@@ -115,11 +115,11 @@ function createOverlayMarkup() {
               <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
             </svg>
           </div>
-          <h2 class="zp-headline">PIN コード入力</h2>
-          <p id="zp-pin-msg" class="zp-body">PC側で設定したPINコードを入力して画面と操作を解除します。</p>
+          <h2 class="zp-headline">パスワード入力</h2>
+          <p id="zp-pin-msg" class="zp-body">自宅 PC の待機開始時に決めたパスワードを入力すると、画面と操作のロックが解除されます。</p>
           <form id="zp-pin-form" style="display:flex;flex-direction:column;gap:10px;">
-            <input id="zp-pin-input" class="zp-input zp-pin-input" type="password" inputmode="numeric" autocomplete="off" placeholder="PINコード" required />
-            <button type="submit" class="zp-filled-btn full">ロック解除</button>
+            <input id="zp-pin-input" class="zp-input zp-pin-input" type="password" inputmode="numeric" autocomplete="off" placeholder="パスワード" required />
+            <button type="submit" class="zp-filled-btn full">解除して操作</button>
           </form>
           <button id="zp-cancel-pin-btn" type="button" class="zp-text-btn">キャンセル</button>
         </section>
@@ -250,17 +250,19 @@ function createOverlayMarkup() {
       <div class="zp-sheet-card">
         <div class="zp-sheet-handle" aria-hidden="true"></div>
         <div class="zp-sheet-head">
-          <h2>設定・マルチ画面・通信診断</h2>
+          <h2>設定・診断</h2>
           <button id="zp-sheet-close-btn" type="button" class="zp-text-btn zp-compact">閉じる</button>
         </div>
 
         <div id="zp-mon-section" class="zp-sheet-section zp-hidden">
-          <div class="zp-sheet-label">表示モニター切替 <button id="zp-mon-refresh" type="button" class="zp-text-btn zp-compact">再検出</button></div>
+          <div class="zp-sheet-label">表示画面 <button id="zp-mon-refresh" type="button" class="zp-text-btn zp-compact">再検出</button></div>
+          <div class="zp-sheet-desc">2台以上のモニターをつないでいるとき、操作したい画面を切り替えます。</div>
           <div id="zp-mon-list" class="zp-row-switches"></div>
         </div>
 
         <div class="zp-sheet-section">
-          <div class="zp-sheet-label">操作デバイスUI</div>
+          <div class="zp-sheet-label">端末UI</div>
+          <div class="zp-sheet-desc">使っている端末の種類に合わせて操作ボタンやタッチ動作を合わせます。</div>
           <div id="zp-dev-seg" class="zp-seg-group">
             <button type="button" class="zp-seg-btn" data-mode="auto">自動</button>
             <button type="button" class="zp-seg-btn" data-mode="ios">iPhone</button>
@@ -270,7 +272,8 @@ function createOverlayMarkup() {
         </div>
 
         <div class="zp-sheet-section">
-          <div class="zp-sheet-label">映像品質・フレームレート</div>
+          <div class="zp-sheet-label">画質</div>
+          <div class="zp-sheet-desc">回線速度やゲーム用途に応じて解像度・フレームレート・ビットレートを切り替えます。</div>
           <div id="zp-q-seg" class="zp-seg-group q5">
             <button type="button" class="zp-seg-btn" data-q="0">標準60</button>
             <button type="button" class="zp-seg-btn" data-q="1">ゲーム60</button>
@@ -282,40 +285,49 @@ function createOverlayMarkup() {
 
         <div class="zp-sheet-section">
           <div class="zp-sheet-label">
-            <span>トラックパッド / 視点感度</span>
+            <span>操作感度</span>
             <span id="zp-sens-val">1.6x</span>
           </div>
+          <div class="zp-sheet-desc">トラックパッドやゲーム視点操作で指を動かしたときのカーソル移動速度を調整します。</div>
           <div class="zp-range-row">
             <input id="zp-sens-range" class="zp-range" type="range" min="0.5" max="3.5" step="0.1" value="1.6" />
           </div>
         </div>
 
-        <div class="zp-row-switches">
-          <button id="zp-cmd-ctrl-btn" type="button" class="zp-tonal-btn zp-compact">⌘ Cmd → Ctrl: ON</button>
-          <button id="zp-hw-ime-btn" type="button" class="zp-tonal-btn zp-compact">外部KB日本語: OFF</button>
-          <button id="zp-plock-btn" type="button" class="zp-tonal-btn zp-compact">ポインターロック</button>
-          <button id="zp-fs-btn" type="button" class="zp-tonal-btn zp-compact">全画面</button>
+        <div class="zp-sheet-section">
+          <div class="zp-sheet-label">入力補助</div>
+          <div class="zp-sheet-desc">外部キーボードの Cmd キー変換や日本語入力、ゲーム向けマウス固定を切り替えます。</div>
+          <div class="zp-row-switches">
+            <button id="zp-cmd-ctrl-btn" type="button" class="zp-tonal-btn zp-compact">⌘ Cmd → Ctrl: ON</button>
+            <button id="zp-hw-ime-btn" type="button" class="zp-tonal-btn zp-compact">外部KB日本語: OFF</button>
+            <button id="zp-plock-btn" type="button" class="zp-tonal-btn zp-compact">マウス固定</button>
+            <button id="zp-fs-btn" type="button" class="zp-tonal-btn zp-compact">全画面</button>
+          </div>
         </div>
 
         <div class="zp-sheet-section">
-          <div class="zp-sheet-label">PC クリップボード同期</div>
+          <div class="zp-sheet-label">クリップボード</div>
+          <div class="zp-sheet-desc">この端末と自宅 PC の間でテキストをコピー・貼り付け連携します。</div>
           <div class="zp-row-switches">
-            <button id="zp-clip-push-btn" type="button" class="zp-tonal-btn zp-compact" disabled>端末からPCへ送る</button>
-            <button id="zp-clip-pull-btn" type="button" class="zp-tonal-btn zp-compact" disabled>PCから取得</button>
+            <button id="zp-clip-push-btn" type="button" class="zp-tonal-btn zp-compact" disabled>端末 → PCへ送る</button>
+            <button id="zp-clip-pull-btn" type="button" class="zp-tonal-btn zp-compact" disabled>PC → 端末へ取得</button>
           </div>
-          <input id="zp-clip-preview" class="zp-input" type="text" placeholder="クリップボード取得結果 / 送信テキスト" style="padding:8px 10px;font-size:0.84rem;" />
+          <input id="zp-clip-preview" class="zp-input" type="text" placeholder="取得した文字 / PCへ送る文字" style="padding:8px 10px;font-size:0.84rem;" />
         </div>
 
-        <div id="zp-sheet-net" class="zp-mono-box">経路情報: 未接続</div>
-
-        <div class="zp-row-switches">
-          <button id="zp-ping-btn" type="button" class="zp-tonal-btn zp-compact" disabled>Ping 測定</button>
-          <button id="zp-kf-btn" type="button" class="zp-tonal-btn zp-compact" disabled>映像リフレッシュ</button>
-          <button id="zp-rel-btn" type="button" class="zp-tonal-btn zp-compact" disabled>キー押下解除</button>
+        <div class="zp-sheet-section">
+          <div class="zp-sheet-label">通信診断</div>
+          <div class="zp-sheet-desc">現在の接続経路、応答速度（Ping）、画面再描画、押しっぱなしキー解除を確認・実行します。</div>
+          <div id="zp-sheet-net" class="zp-mono-box">経路情報: 未接続</div>
+          <div class="zp-row-switches">
+            <button id="zp-ping-btn" type="button" class="zp-tonal-btn zp-compact" disabled>応答速度</button>
+            <button id="zp-kf-btn" type="button" class="zp-tonal-btn zp-compact" disabled>画面更新</button>
+            <button id="zp-rel-btn" type="button" class="zp-tonal-btn zp-compact" disabled>キー解除</button>
+          </div>
         </div>
 
         <form id="zp-chat-form" class="zp-ime-row">
-          <input id="zp-chat-input" class="zp-input zp-ime-field" type="text" placeholder="PC側ログ端末へメッセージ送信..." disabled />
+          <input id="zp-chat-input" class="zp-input zp-ime-field" type="text" placeholder="PC側ログ端末へメモ送信..." disabled />
           <button id="zp-chat-send" type="submit" class="zp-filled-btn zp-compact" disabled>送信</button>
         </form>
 
@@ -433,6 +445,7 @@ export function openZeypier({ auth, db, rtdbPrefix = 'zeypierRooms', turnConfig 
   let intentionalClose = false;
   let pingTimer = null;
   let healthTimer = null;
+  let connectTimer = null;
   let lastPongAt = 0;
   let lastFramesDecoded = -1;
   let stallStrikes = 0;
@@ -522,6 +535,7 @@ export function openZeypier({ auth, db, rtdbPrefix = 'zeypierRooms', turnConfig 
     dom.cmdCtrlBtn.classList.toggle('active', cmdToCtrl);
     dom.hwImeBtn.textContent = `外部KB日本語: ${hwImeActive ? 'ON' : 'OFF'}`;
     dom.hwImeBtn.classList.toggle('active', hwImeActive);
+    dom.fsBtn.classList.toggle('zp-hidden', !document.fullscreenEnabled);
     renderMonitorControls();
   }
 
@@ -685,6 +699,7 @@ export function openZeypier({ auth, db, rtdbPrefix = 'zeypierRooms', turnConfig 
   }
 
   function stopWatchdogs() {
+    if (connectTimer) { clearTimeout(connectTimer); connectTimer = null; }
     if (pingTimer) { clearInterval(pingTimer); pingTimer = null; }
     if (healthTimer) { clearInterval(healthTimer); healthTimer = null; }
   }
@@ -757,7 +772,7 @@ export function openZeypier({ auth, db, rtdbPrefix = 'zeypierRooms', turnConfig 
       dom.setup.classList.remove('zp-hidden');
       dom.connectCard.classList.remove('zp-hidden');
       dom.pinCard.classList.add('zp-hidden');
-      dom.connectBtn.textContent = '自宅PCへ P2P 接続';
+      dom.connectBtn.textContent = '接続する';
       evaluateHostStatus();
     }
   }
@@ -773,8 +788,18 @@ export function openZeypier({ auth, db, rtdbPrefix = 'zeypierRooms', turnConfig 
     dom.connectBtn.disabled = true;
     dom.connectBtn.textContent = '接続中...';
     dom.netInfo.classList.remove('zp-hidden');
-    dom.netInfo.textContent = '経路情報: SDP / ICE Candidate 交換中...';
+    dom.netInfo.textContent = '経路情報: 接続経路を探しています...';
     dom.chatLog.innerHTML = '';
+
+    if (connectTimer) clearTimeout(connectTimer);
+    connectTimer = setTimeout(() => {
+      if (pc && (!controlDc || controlDc.readyState !== 'open')) {
+        appendLog('System', '接続タイムアウト（18秒）のため中断しました。');
+        cleanupConn({ returnToSetup: true });
+        dom.netInfo.classList.remove('zp-hidden');
+        dom.netInfo.textContent = 'タイムアウト: PC側の待機状態や制限Wi-Fiを確認し、再試行してください。';
+      }
+    }, 18_000);
 
     sessionId = crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
     sessionRef = ref(db, `${rtdbPrefix}/${user.uid}/sessions/${sessionId}`);
@@ -797,12 +822,13 @@ export function openZeypier({ auth, db, rtdbPrefix = 'zeypierRooms', turnConfig 
     const bindDc = (ch, isCtrl) => {
       if (isCtrl) {
         ch.onopen = () => {
+          if (connectTimer) { clearTimeout(connectTimer); connectTimer = null; }
           dom.connectCard.classList.add('zp-hidden');
           dom.pinCard.classList.remove('zp-hidden');
-          dom.pinMsg.textContent = 'PC側で設定したPINコードを入力して解除してください。';
+          dom.pinMsg.textContent = 'PC側の待機開始時に設定したパスワードを入力してください。';
           dom.pinMsg.style.color = '';
           dom.pinInput.focus();
-          appendLog('System', '制御チャネルが開通しました（PIN認証待ち）。');
+          appendLog('System', '制御チャネルが開通しました（パスワード入力待ち）。');
         };
         ch.onclose = () => {
           appendLog('System', '制御チャネルが閉じられました。');
@@ -919,19 +945,9 @@ export function openZeypier({ auth, db, rtdbPrefix = 'zeypierRooms', turnConfig 
 
     const offer = await pc.createOffer();
     await pc.setLocalDescription(offer);
-    await set(ref(db, `${rtdbPrefix}/${user.uid}/sessions/${sessionId}/offer`), {
-      type: offer.type,
-      sdp: offer.sdp,
-      createdAt: Date.now()
-    });
-    offerWritten = true;
-    for (const c of candQueue) {
-      if (!sessionRef) break;
-      await set(push(ref(db, `${rtdbPrefix}/${user.uid}/sessions/${sessionId}/clientCandidates`)), c);
-    }
-    candQueue.length = 0;
 
-    // Buffer remote ICE candidates cleanly until setRemoteDescription(answer) completes.
+    // Subscribe answer & remote ICE candidates before uploading offer so fast responses never race,
+    // while buffering ICE until setRemoteDescription(answer) finishes.
     let remoteDescSet = false;
     const pendingRemoteCands = [];
     const flushRemoteCand = async (cand) => {
@@ -956,6 +972,17 @@ export function openZeypier({ auth, db, rtdbPrefix = 'zeypierRooms', turnConfig 
       }
       await flushRemoteCand(cand);
     }));
+
+    await set(ref(db, `${rtdbPrefix}/${user.uid}/sessions/${sessionId}/offer`), {
+      type: offer.type,
+      sdp: offer.sdp,
+      createdAt: Date.now()
+    });
+    offerWritten = true;
+    if (candQueue.length > 0 && sessionRef) {
+      await Promise.all(candQueue.map((c) => set(push(ref(db, `${rtdbPrefix}/${user.uid}/sessions/${sessionId}/clientCandidates`)), c)));
+    }
+    candQueue.length = 0;
   }
 
   listen(dom.remoteVideo, 'loadedmetadata', () => {

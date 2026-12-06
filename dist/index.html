@@ -21,7 +21,7 @@
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
-  <script type="module" src="/assets/popup-Cjzrd_7s.js"></script>
+  <script type="module" src="/assets/popup-Cbqn98GW.js"></script>
   <link rel="modulepreload" href="/assets/rolldown-runtime-WkwZ5CU-.js">
   <link rel="modulepreload" href="/assets/modulepreload-polyfill-P2Xu9kJm.js">
   <link rel="modulepreload" href="/assets/streamingFiles-Byuo9Oxy.js">
@@ -29,7 +29,7 @@
   <link rel="modulepreload" href="/assets/index.esm-5wy4Fy3e.js">
   <link rel="modulepreload" href="/assets/index.esm-BV_lvJpm.js">
   <link rel="modulepreload" href="/assets/index.esm-92nQbeP6.js">
-  <link rel="stylesheet" href="/assets/popup-DqqRFE3V.css">
+  <link rel="stylesheet" href="/assets/popup-CYjW0eiN.css">
 </head>
 
 <body>
@@ -547,50 +547,88 @@
                     <div id="tab-content-zeypier" class="tab-content hidden">
                         <div class="setting-item-box">
                             <div class="setting-text">
-                                <div class="setting-label">Zeypier リモートデスクトップ</div>
-                                <div class="setting-desc">FlickMemo の Google アカウントで自宅 PC へ P2P（WebRTC）接続します（選択時のみモジュール読込）。</div>
+                                <div class="setting-label">リモート操作</div>
+                                <div class="setting-desc">待機中の自宅 PC の画面へ、スマホや他の PC から安全につないでそのまま操作できます。開いたときだけ機能を読み込むため、普段のメモ作業は軽いままです。</div>
                             </div>
                             <button id="btn-open-zeypier" class="btn-primary-sm" type="button">
-                                <span class="material-symbols-outlined" style="font-size:16px;">open_in_full</span> Zeypier を開く
+                                <span class="material-symbols-outlined" style="font-size:16px;">open_in_full</span> 開く
                             </button>
                         </div>
 
                         <div id="zeypier-desktop-host-box" class="setting-item-box zeypier-desktop-box hidden">
                             <div class="zeypier-box-header">
                                 <div class="setting-text">
-                                    <div class="setting-label">Windows 待機ホスト（別トレイ常駐）</div>
-                                    <div class="setting-desc">メモ本体とは別の色付き丸型アイコンでシステムトレイに常駐し、スリープ抑止・UPnP・ICE-TCP で待機します。</div>
+                                    <div class="setting-label">PC 待機</div>
+                                    <div class="setting-desc">この PC を接続待ちにして外出先から使えるようにします。起動中は専用の丸いトレイアイコンで動き、自動でスリープしないよう保護します（重複して起動しない安全設計）。</div>
                                 </div>
                                 <span id="zeypier-host-badge" class="badge-active">確認中</span>
                             </div>
-                            <div class="zeypier-host-controls">
-                                <input id="zeypier-host-pin" class="m3-input-compact" type="password" inputmode="numeric" autocomplete="off" placeholder="接続用PIN（4文字以上・変更時のみ入力）" />
-                                <div class="setting-actions">
-                                    <button id="btn-zeypier-host-start" class="btn-primary-sm" type="button">
-                                        <span class="material-symbols-outlined" style="font-size:16px;">play_arrow</span> 待機を開始
+
+                            <!-- 停止中のステップ1: 待機を開始ボタンのみ（停止ボタンは表示しない） -->
+                            <div id="zeypier-host-idle-actions" class="zeypier-host-actions">
+                                <button id="btn-zeypier-host-start" class="btn-primary-sm" type="button">
+                                    <span class="material-symbols-outlined" style="font-size:16px;">play_arrow</span> 待機を開始
+                                </button>
+                            </div>
+
+                            <!-- ステップ2: 「待機を開始」押下後に表示されるパスワード設定画面 -->
+                            <div id="zeypier-host-pin-step" class="zeypier-pin-step hidden">
+                                <div class="setting-label">パスワード設定</div>
+                                <div id="zeypier-pin-step-desc" class="setting-desc">スマホなどからつなぐ際に入力する 4 桁以上の暗証番号を決めてください。他人に操作されないための大切な鍵になります。</div>
+                                <div class="zeypier-pin-row">
+                                    <input id="zeypier-host-pin" class="m3-input-compact" type="password" inputmode="numeric" autocomplete="off" placeholder="4文字以上のパスワードを入力" />
+                                    <button id="btn-zeypier-pin-toggle" class="btn-secondary-sm" type="button" title="パスワードを表示/非表示">表示</button>
+                                </div>
+                                <div class="setting-actions zeypier-pin-actions">
+                                    <button id="btn-zeypier-start-reuse" class="btn-secondary-sm hidden" type="button">
+                                        <span class="material-symbols-outlined" style="font-size:16px;">lock_open</span> 前回のパスワードで開始
                                     </button>
-                                    <button id="btn-zeypier-host-stop" class="btn-danger-sm hidden" type="button">
-                                        <span class="material-symbols-outlined" style="font-size:16px;">stop</span> 停止
+                                    <button id="btn-zeypier-start-confirm" class="btn-primary-sm" type="button">
+                                        <span class="material-symbols-outlined" style="font-size:16px;">check</span> 決定して開始
                                     </button>
+                                    <button id="btn-zeypier-start-cancel" class="btn-secondary-sm" type="button">戻る</button>
                                 </div>
                             </div>
-                            <div id="zeypier-ffmpeg-hint" class="setting-desc" style="margin-top:0.35rem;"></div>
+
+                            <!-- 起動中: 開始ボタンは出さず、停止ボタンのみを表示 -->
+                            <div id="zeypier-host-running-actions" class="zeypier-host-actions hidden">
+                                <button id="btn-zeypier-host-stop" class="btn-danger-sm" type="button">
+                                    <span class="material-symbols-outlined" style="font-size:16px;">stop</span> 待機を停止
+                                </button>
+                            </div>
+
+                            <div id="zeypier-ffmpeg-hint" class="setting-desc" style="margin-top:0.2rem;"></div>
                         </div>
 
                         <details class="transfer-disclosure" style="margin-top:0.75rem;">
-                            <summary>詳細ネットワーク設定（予備 TURN サーバー・任意）</summary>
+                            <summary>
+                                <span>ネットワーク設定</span>
+                                <span id="zeypier-net-mode-badge" class="badge-active">直接接続（標準）</span>
+                            </summary>
                             <div class="zeypier-turn-box">
-                                <div class="setting-desc" style="margin-bottom:0.5rem;">
-                                    通常は空欄のまま（STUN / 自動UPnP / ICE-TCP）で中継サーバーなし接続します。厳しい制限網用の自前 TURN がある場合のみ入力してください。
+                                <div class="setting-desc">
+                                    ふだんは空欄のままで、中継サーバーを使わず最速で直接接続（P2P）します。学校・会社・ホテルなど通信制限の厳しい Wi-Fi でどうしても繋がらない環境だけ、ご自身で用意した予備サーバー（TURN）を入力してください。
                                 </div>
-                                <input id="zeypier-turn-url" class="m3-input-compact" type="text" placeholder="turn:example.com:3478 (任意)" />
+                                <div class="zeypier-field-group">
+                                    <label for="zeypier-turn-url" class="setting-label" style="font-size:0.84rem;">接続先 URL</label>
+                                    <div class="setting-desc">TURN サーバーのアドレスを <code>turn:</code> または <code>turns:</code> から入力します。</div>
+                                    <input id="zeypier-turn-url" class="m3-input-compact" type="text" placeholder="例: turn:example.com:3478（通常は空欄）" />
+                                </div>
                                 <div class="zeypier-turn-grid">
-                                    <input id="zeypier-turn-user" class="m3-input-compact" type="text" placeholder="ユーザー名 (任意)" />
-                                    <input id="zeypier-turn-pass" class="m3-input-compact" type="password" placeholder="認証パスワード (任意)" />
+                                    <div class="zeypier-field-group">
+                                        <label for="zeypier-turn-user" class="setting-label" style="font-size:0.84rem;">ユーザー名</label>
+                                        <div class="setting-desc">サーバー側の認証 ID（不要なら空欄）。</div>
+                                        <input id="zeypier-turn-user" class="m3-input-compact" type="text" placeholder="任意" />
+                                    </div>
+                                    <div class="zeypier-field-group">
+                                        <label for="zeypier-turn-pass" class="setting-label" style="font-size:0.84rem;">パスワード</label>
+                                        <div class="setting-desc">サーバー側の認証キー（端末内のみ保存）。</div>
+                                        <input id="zeypier-turn-pass" class="m3-input-compact" type="password" placeholder="任意" />
+                                    </div>
                                 </div>
-                                <div class="setting-actions" style="margin-top:0.5rem; justify-content:flex-end;">
-                                    <button id="btn-zeypier-turn-clear" class="btn-secondary-sm" type="button">クリア</button>
-                                    <button id="btn-zeypier-turn-save" class="btn-primary-sm" type="button">TURN設定を保存</button>
+                                <div class="setting-actions" style="margin-top:0.35rem; justify-content:flex-end;">
+                                    <button id="btn-zeypier-turn-clear" class="btn-secondary-sm" type="button">標準に戻す</button>
+                                    <button id="btn-zeypier-turn-save" class="btn-primary-sm" type="button">設定を保存</button>
                                 </div>
                             </div>
                         </details>

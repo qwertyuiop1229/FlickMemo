@@ -4,7 +4,10 @@ use std::{
     fs,
     path::PathBuf,
     process::{Child, Command},
-    sync::{Arc, Mutex},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc, Mutex,
+    },
     time::{Duration, Instant},
 };
 use tauri::{Manager, State};
@@ -15,6 +18,7 @@ const FLICKMEMO_DB_URL: &str =
     "https://flickmemo-qwe-default-rtdb.asia-southeast1.firebasedatabase.app";
 const FLICKMEMO_PROJECT_ID: &str = "flickmemo-qwe";
 const FLICKMEMO_APP_ID: &str = "1:998795111125:web:8e40535e8f2623283a105c";
+const HOST_MUTEX_NAME: &str = "Local\\ZeypierHostSingleInstance";
 
 struct HostProcess {
     child: Child,
@@ -24,6 +28,27 @@ struct HostProcess {
 #[derive(Default)]
 pub struct ZeypierHostState {
     proc_info: Mutex<Option<HostProcess>>,
+    op_busy: AtomicBool,
+}
+
+struct OpGuard(Arc<ZeypierHostState>);
+
+impl OpGuard {
+    fn try_acquire(state: &Arc<ZeypierHostState>) -> Result<Self, String> {
+        state
+            .op_busy
+            .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+            .map_err(|_| {
+                "待機ホストの起動・停止処理を実行中です。少しお待ちください".to_string()
+            })?;
+        Ok(Self(state.clone()))
+    }
+}
+
+impl Drop for OpGuard {
+    fn drop(&mut self) {
+        self.0.op_busy.store(false, Ordering::SeqCst);
+    }
 }
 
 #[derive(Serialize)]
@@ -32,6 +57,7 @@ pub struct ZeypierHostStatus {
     pub running: bool,
     pub host_available: bool,
     pub ffmpeg_available: bool,
+    pub pin_configured: bool,
 }
 
 fn resolve_host_exe(app: &tauri::AppHandle) -> Option<PathBuf> {
@@ -91,51 +117,107 @@ fn check_ffmpeg_available(host_exe: Option<&PathBuf>) -> bool {
     false
 }
 
-fn is_child_running(state: &ZeypierHostState) -> bool {
-    let Ok(mut guard) = state.proc_info.lock() else {
-        return false;
-    };
-    if let Some(proc_info) = guard.as_mut() {
-        match proc_info.child.try_wait() {
-            Ok(Some(_)) | Err(_) => {
-                *guard = None;
-                false
-            }
-            Ok(None) => true,
+#[cfg(target_os = "windows")]
+fn is_os_host_running() -> bool {
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::System::Threading::OpenMutexW;
+
+    const SYNCHRONIZE_RIGHT: u32 = 0x0010_0000;
+    let wide: Vec<u16> = HOST_MUTEX_NAME.encode_utf16().chain(Some(0)).collect();
+    unsafe {
+        let h = OpenMutexW(SYNCHRONIZE_RIGHT, 0, wide.as_ptr());
+        if !h.is_null() {
+            CloseHandle(h);
+            return true;
         }
-    } else {
-        false
     }
+    false
 }
 
-/// Signals `zeypier-host.exe` to exit gracefully so it sets RTDB `online: false`
-/// and drops active WebRTC sessions before terminating.
+#[cfg(not(target_os = "windows"))]
+fn is_os_host_running() -> bool {
+    false
+}
+
+fn is_host_running(state: &ZeypierHostState) -> bool {
+    if let Ok(mut guard) = state.proc_info.lock() {
+        if let Some(proc_info) = guard.as_mut() {
+            match proc_info.child.try_wait() {
+                Ok(None) => return true,
+                Ok(Some(_)) | Err(_) => {
+                    *guard = None;
+                }
+            }
+        }
+    }
+    is_os_host_running()
+}
+
+fn config_has_saved_pin(config_path: &PathBuf) -> bool {
+    let Ok(raw) = fs::read_to_string(config_path) else {
+        return false;
+    };
+    let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) else {
+        return false;
+    };
+    let salt_ok = val
+        .get("pinSalt")
+        .and_then(|v| v.as_str())
+        .is_some_and(|s| !s.trim().is_empty());
+    let hash_ok = val
+        .get("pinHash")
+        .and_then(|v| v.as_str())
+        .is_some_and(|s| !s.trim().is_empty());
+    salt_ok && hash_ok
+}
+
+fn has_saved_pin() -> bool {
+    zeypier_data_dir()
+        .map(|d| config_has_saved_pin(&d.join("config.json")))
+        .unwrap_or(false)
+}
+
+/// Signals `zeypier-host.exe` (both tracked child and any detached single-instance host)
+/// to exit gracefully so it sets RTDB `online: false` and closes WebRTC sessions cleanly.
 pub fn stop_host_sync(state: &ZeypierHostState) {
     let taken = state
         .proc_info
         .lock()
         .ok()
         .and_then(|mut guard| guard.take());
-    let Some(mut proc_info) = taken else {
-        return;
-    };
 
-    if matches!(proc_info.child.try_wait(), Ok(None)) {
-        let _ = fs::write(&proc_info.stop_file, b"stop");
+    let default_stop = zeypier_data_dir().ok().map(|d| d.join("stop.signal"));
+    let stop_file = taken.as_ref().map(|p| p.stop_file.clone()).or(default_stop);
+
+    let child_opt = taken.map(|p| p.child);
+    let was_running = child_opt.is_some() || is_os_host_running();
+
+    if was_running {
+        if let Some(ref sf) = stop_file {
+            let _ = fs::write(sf, b"stop");
+        }
         let deadline = Instant::now() + Duration::from_millis(2500);
-        loop {
-            match proc_info.child.try_wait() {
-                Ok(Some(_)) | Err(_) => break,
-                Ok(None) if Instant::now() >= deadline => {
-                    let _ = proc_info.child.kill();
-                    let _ = proc_info.child.wait();
-                    break;
+        if let Some(mut child) = child_opt {
+            loop {
+                match child.try_wait() {
+                    Ok(Some(_)) | Err(_) => break,
+                    Ok(None) if Instant::now() >= deadline => {
+                        let _ = child.kill();
+                        let _ = child.wait();
+                        break;
+                    }
+                    Ok(None) => std::thread::sleep(Duration::from_millis(50)),
                 }
-                Ok(None) => std::thread::sleep(Duration::from_millis(50)),
+            }
+        } else {
+            while is_os_host_running() && Instant::now() < deadline {
+                std::thread::sleep(Duration::from_millis(50));
             }
         }
     }
-    let _ = fs::remove_file(&proc_info.stop_file);
+    if let Some(ref sf) = stop_file {
+        let _ = fs::remove_file(sf);
+    }
 }
 
 pub fn shutdown_host(app: &tauri::AppHandle) {
@@ -163,9 +245,10 @@ pub async fn zeypier_host_status(
 ) -> Result<ZeypierHostStatus, String> {
     let host_exe = resolve_host_exe(&app);
     Ok(ZeypierHostStatus {
-        running: is_child_running(state.inner()),
+        running: is_host_running(state.inner()),
         host_available: host_exe.is_some(),
         ffmpeg_available: check_ffmpeg_available(host_exe.as_ref()),
+        pin_configured: has_saved_pin(),
     })
 }
 
@@ -178,9 +261,18 @@ pub async fn zeypier_host_start(
     turn_json: String,
     tray_only: bool,
 ) -> Result<(), String> {
+    let _op = OpGuard::try_acquire(state.inner())?;
+
+    if is_host_running(state.inner()) {
+        return Err("待機ホストは既に起動しています（重複起動は防止されています）".into());
+    }
+
     let trimmed_pin = pin.trim().to_string();
+    if trimmed_pin.is_empty() && !has_saved_pin() {
+        return Err("接続用の4文字以上のパスワードを入力してください".into());
+    }
     if !trimmed_pin.is_empty() && trimmed_pin.len() < 4 {
-        return Err("PINコードは4文字以上で指定してください".into());
+        return Err("パスワードは4文字以上で設定してください".into());
     }
 
     let session = {
@@ -209,12 +301,6 @@ pub async fn zeypier_host_start(
     let bridge_dir = zeypier_data_dir()?;
     let bridge_path = bridge_dir.join("flickmemo-bridge.json");
     let stop_file = bridge_dir.join("stop.signal");
-
-    let host_state = state.inner().clone();
-    let _ = tauri::async_runtime::spawn_blocking(move || {
-        stop_host_sync(&host_state);
-    })
-    .await;
     let _ = fs::remove_file(&stop_file);
 
     let bridge_payload = serde_json::json!({
@@ -253,9 +339,20 @@ pub async fn zeypier_host_start(
         }
     }
 
-    let child = cmd
+    let mut child = cmd
         .spawn()
         .map_err(|e| format!("zeypier-host.exe の起動に失敗しました: {e}"))?;
+
+    // Brief check so immediate startup exit is surfaced cleanly to UI.
+    std::thread::sleep(Duration::from_millis(120));
+    if let Ok(Some(status)) = child.try_wait() {
+        if is_os_host_running() {
+            return Err("既に別の待機ホストが起動しています".into());
+        }
+        return Err(format!(
+            "待機ホストがすぐ終了しました (終了コード: {status})"
+        ));
+    }
 
     if let Ok(mut guard) = state.proc_info.lock() {
         *guard = Some(HostProcess { child, stop_file });
@@ -265,6 +362,7 @@ pub async fn zeypier_host_start(
 
 #[tauri::command]
 pub async fn zeypier_host_stop(state: State<'_, Arc<ZeypierHostState>>) -> Result<(), String> {
+    let _op = OpGuard::try_acquire(state.inner())?;
     let host_state = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         stop_host_sync(&host_state);
@@ -282,5 +380,18 @@ mod tests {
     fn zeypier_data_dir_targets_local_app_data() {
         let dir = zeypier_data_dir().expect("zeypier_data_dir should succeed");
         assert!(dir.ends_with("ZeypierHost"));
+    }
+
+    #[test]
+    fn config_has_saved_pin_checks_salt_and_hash() {
+        let dir = std::env::temp_dir().join(format!("zeypier_pin_test_{}", std::process::id()));
+        let _ = fs::create_dir_all(&dir);
+        let path = dir.join("config.json");
+        assert!(!config_has_saved_pin(&path));
+        fs::write(&path, r#"{"pinSalt":"abc","pinHash":""}"#).unwrap();
+        assert!(!config_has_saved_pin(&path));
+        fs::write(&path, r#"{"pinSalt":"abc","pinHash":"def"}"#).unwrap();
+        assert!(config_has_saved_pin(&path));
+        let _ = fs::remove_dir_all(&dir);
     }
 }

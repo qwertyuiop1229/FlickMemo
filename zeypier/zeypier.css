@@ -701,12 +701,18 @@
 }
 
 .zp-sheet-label {
-  font-size: 0.78rem;
-  font-weight: 600;
-  color: var(--m3-text-muted, #8e918f);
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--m3-text, #e3e2e6);
   display: flex;
   align-items: center;
   justify-content: space-between;
+}
+
+.zp-sheet-desc {
+  font-size: 0.76rem;
+  line-height: 1.45;
+  color: var(--m3-text-muted, #8e918f);
 }
 
 .zp-seg-group {

@@ -50,7 +50,7 @@ function loadPrism() {
 import { FileTransferManager } from './fileTransfer.js';
 
 // ★ アプリ内に直接埋め込まれたバージョン定数（bump.jsでデプロイ時に自動書き換え）
-const APP_VERSION = "1.3.128";
+const APP_VERSION = "1.3.129";
 
 // ⚠️ ご自身のキーを入れてください
 const firebaseConfig = {
@@ -2969,6 +2969,10 @@ document.querySelectorAll('.settings-tab-btn').forEach(btn => {
 
 // Zeypier 遅延読込・Windows 待機ホスト・TURN 設定（メモ機能へ非干渉）
 const ZEYPIER_TURN_KEY = 'zeypier_turn_config';
+let zeypierHostBusy = false;
+let zeypierPinStepOpen = false;
+let zeypierLastStatus = { running: false, hostAvailable: false, ffmpegAvailable: false, pinConfigured: false };
+
 function readSavedTurnConfig() {
     try {
         const raw = localStorage.getItem(ZEYPIER_TURN_KEY);
@@ -2978,15 +2982,79 @@ function readSavedTurnConfig() {
     } catch { return null; }
 }
 
+function updateZeypierHostControls() {
+    const badge = document.getElementById('zeypier-host-badge');
+    const idleBox = document.getElementById('zeypier-host-idle-actions');
+    const pinStep = document.getElementById('zeypier-host-pin-step');
+    const runningBox = document.getElementById('zeypier-host-running-actions');
+    const btnStart = document.getElementById('btn-zeypier-host-start');
+    const btnStop = document.getElementById('btn-zeypier-host-stop');
+    const btnReuse = document.getElementById('btn-zeypier-start-reuse');
+    const btnConfirm = document.getElementById('btn-zeypier-start-confirm');
+    const btnCancel = document.getElementById('btn-zeypier-start-cancel');
+    const pinDesc = document.getElementById('zeypier-pin-step-desc');
+    const ffHint = document.getElementById('zeypier-ffmpeg-hint');
+
+    const { running, hostAvailable, ffmpegAvailable, pinConfigured } = zeypierLastStatus;
+    if (running) zeypierPinStepOpen = false;
+
+    if (badge) {
+        badge.textContent = running ? 'トレイ待機中' : '停止中';
+        badge.style.background = running ? 'color-mix(in srgb, var(--m3-primary) 18%, transparent)' : '';
+        badge.style.color = running ? 'var(--m3-primary)' : '';
+        badge.style.border = running ? '1px solid var(--m3-primary)' : '';
+    }
+
+    idleBox?.classList.toggle('hidden', running || zeypierPinStepOpen);
+    pinStep?.classList.toggle('hidden', running || !zeypierPinStepOpen);
+    runningBox?.classList.toggle('hidden', !running);
+
+    if (btnStart) btnStart.disabled = running || zeypierHostBusy || !hostAvailable;
+    if (btnStop) btnStop.disabled = !running || zeypierHostBusy;
+    if (btnReuse) {
+        btnReuse.classList.toggle('hidden', !pinConfigured);
+        btnReuse.disabled = running || zeypierHostBusy;
+    }
+    if (btnConfirm) {
+        btnConfirm.disabled = running || zeypierHostBusy;
+        btnConfirm.innerHTML = pinConfigured
+            ? '<span class="material-symbols-outlined" style="font-size:16px;">check</span> 新しいパスワードで開始'
+            : '<span class="material-symbols-outlined" style="font-size:16px;">check</span> 決定して開始';
+    }
+    if (btnCancel) btnCancel.disabled = zeypierHostBusy;
+    if (pinDesc) {
+        pinDesc.textContent = pinConfigured
+            ? '前回のパスワードをそのまま使って開始するか、新しい 4 桁以上のパスワードへ変更して開始できます。'
+            : '初回起動のため、スマホから接続するときに入力する 4 桁以上のパスワードを決めてください。';
+    }
+
+    if (ffHint) {
+        if (!hostAvailable) {
+            ffHint.textContent = '⚠ 待機プログラム（zeypier-host.exe）が見つかりません。インストーラー版から起動してください。';
+        } else if (!ffmpegAvailable) {
+            ffHint.textContent = 'ℹ 映像配信には %LOCALAPPDATA%\\Programs\\FFmpeg\\bin\\ffmpeg.exe（または PATH 上の ffmpeg）が必要です。';
+        } else if (running) {
+            ffHint.textContent = '✓ 別トレイアイコンで待機中です（重複起動は自動でロックされています）。';
+        } else {
+            ffHint.textContent = '✓ 待機用プログラムと映像エンコーダの用意ができています。';
+        }
+    }
+}
+
 async function refreshZeypierSettingsUI() {
     const turnUrlEl = document.getElementById('zeypier-turn-url');
     const turnUserEl = document.getElementById('zeypier-turn-user');
     const turnPassEl = document.getElementById('zeypier-turn-pass');
+    const netBadge = document.getElementById('zeypier-net-mode-badge');
     const savedTurn = readSavedTurnConfig();
-    if (turnUrlEl && savedTurn) {
-        turnUrlEl.value = savedTurn.url || '';
-        if (turnUserEl) turnUserEl.value = savedTurn.username || '';
-        if (turnPassEl) turnPassEl.value = savedTurn.credential || '';
+    if (turnUrlEl) turnUrlEl.value = savedTurn?.url || '';
+    if (turnUserEl) turnUserEl.value = savedTurn?.username || '';
+    if (turnPassEl) turnPassEl.value = savedTurn?.credential || '';
+    if (netBadge) {
+        netBadge.textContent = savedTurn?.url ? '予備TURN設定済み' : '直接接続（標準）';
+        netBadge.style.background = savedTurn?.url ? 'color-mix(in srgb, var(--m3-primary) 18%, transparent)' : '';
+        netBadge.style.color = savedTurn?.url ? 'var(--m3-primary)' : '';
+        netBadge.style.border = savedTurn?.url ? '1px solid var(--m3-primary)' : '';
     }
 
     const desktopBox = document.getElementById('zeypier-desktop-host-box');
@@ -2996,31 +3064,39 @@ async function refreshZeypierSettingsUI() {
 
     try {
         const { desktop } = await desktopReady;
-        const st = await desktop.zeypierStatus();
-        const badge = document.getElementById('zeypier-host-badge');
-        const btnStart = document.getElementById('btn-zeypier-host-start');
-        const btnStop = document.getElementById('btn-zeypier-host-stop');
-        const ffHint = document.getElementById('zeypier-ffmpeg-hint');
-        if (badge) {
-            badge.textContent = st.running ? 'トレイ待機中' : '停止中';
-            badge.style.background = st.running ? 'color-mix(in srgb, var(--m3-primary) 18%, transparent)' : '';
-            badge.style.color = st.running ? 'var(--m3-primary)' : '';
-            badge.style.border = st.running ? '1px solid var(--m3-primary)' : '';
-        }
-        if (btnStart) btnStart.innerHTML = st.running
-            ? '<span class="material-symbols-outlined" style="font-size:16px;">refresh</span> 再起動'
-            : '<span class="material-symbols-outlined" style="font-size:16px;">play_arrow</span> 待機を開始';
-        btnStop?.classList.toggle('hidden', !st.running);
-        if (ffHint) {
-            if (!st.hostAvailable) {
-                ffHint.textContent = '⚠ zeypier-host.exe が見つかりません。インストーラー版から起動してください。';
-            } else if (!st.ffmpegAvailable) {
-                ffHint.textContent = 'ℹ 映像配信には %LOCALAPPDATA%\\Programs\\FFmpeg\\bin\\ffmpeg.exe（または PATH 上の ffmpeg）が必要です。';
-            } else {
-                ffHint.textContent = '✓ ホスト実行ファイル・FFmpeg 検出済み（別トレイ常駐準備完了）';
-            }
-        }
+        zeypierLastStatus = await desktop.zeypierStatus();
+        updateZeypierHostControls();
     } catch {}
+}
+
+async function launchZeypierHost(pinValue) {
+    if (!isDesktop || zeypierHostBusy) return;
+    if (!auth?.currentUser || isGuestMode) {
+        showToast('PC待機の開始には Google ログインが必要です');
+        return;
+    }
+    const turn = readSavedTurnConfig();
+    const turnJson = turn ? JSON.stringify([{
+        urls: [turn.url],
+        username: turn.username || '',
+        credential: turn.credential || ''
+    }]) : '';
+
+    zeypierHostBusy = true;
+    updateZeypierHostControls();
+    try {
+        const { desktop } = await desktopReady;
+        await desktop.zeypierStart({ pin: pinValue, turnJson, trayOnly: false });
+        const pinInput = document.getElementById('zeypier-host-pin');
+        if (pinInput) { pinInput.value = ''; pinInput.type = 'password'; }
+        zeypierPinStepOpen = false;
+        showToast('Zeypier の PC 待機を開始しました');
+    } catch (error) {
+        showToast(String(error?.message || error));
+    } finally {
+        zeypierHostBusy = false;
+        await refreshZeypierSettingsUI();
+    }
 }
 
 document.getElementById('btn-open-zeypier')?.addEventListener('click', async () => {
@@ -3043,42 +3119,64 @@ document.getElementById('btn-open-zeypier')?.addEventListener('click', async () 
 });
 
 document.getElementById('btn-zeypier-host-start')?.addEventListener('click', async () => {
-    if (!isDesktop) return;
+    if (!isDesktop || zeypierHostBusy) return;
     if (!auth?.currentUser || isGuestMode) {
-        showToast('待機ホストの起動には Google ログインが必要です');
+        showToast('PC待機の開始には Google ログインが必要です');
         return;
     }
+    await refreshZeypierSettingsUI();
+    if (zeypierLastStatus.running) {
+        showToast('すでに PC 待機が動いています');
+        return;
+    }
+    zeypierPinStepOpen = true;
+    updateZeypierHostControls();
+    document.getElementById('zeypier-host-pin')?.focus();
+});
+
+document.getElementById('btn-zeypier-pin-toggle')?.addEventListener('click', (e) => {
+    const pinInput = document.getElementById('zeypier-host-pin');
+    if (!pinInput) return;
+    const nextType = pinInput.type === 'password' ? 'text' : 'password';
+    pinInput.type = nextType;
+    e.currentTarget.textContent = nextType === 'text' ? '隠す' : '表示';
+});
+
+document.getElementById('btn-zeypier-start-cancel')?.addEventListener('click', () => {
+    if (zeypierHostBusy) return;
+    const pinInput = document.getElementById('zeypier-host-pin');
+    if (pinInput) { pinInput.value = ''; pinInput.type = 'password'; }
+    zeypierPinStepOpen = false;
+    updateZeypierHostControls();
+});
+
+document.getElementById('btn-zeypier-start-reuse')?.addEventListener('click', async () => {
+    await launchZeypierHost('');
+});
+
+document.getElementById('btn-zeypier-start-confirm')?.addEventListener('click', async () => {
     const pin = document.getElementById('zeypier-host-pin')?.value?.trim() || '';
-    if (pin && pin.length < 4) {
-        showToast('PINコードは4文字以上で入力してください');
+    if (pin.length < 4) {
+        showToast('パスワードは4文字以上で入力してください');
+        document.getElementById('zeypier-host-pin')?.focus();
         return;
     }
-    const turn = readSavedTurnConfig();
-    const turnJson = turn ? JSON.stringify([{
-        urls: [turn.url],
-        username: turn.username || '',
-        credential: turn.credential || ''
-    }]) : '';
-    try {
-        const { desktop } = await desktopReady;
-        await desktop.zeypierStart({ pin, turnJson, trayOnly: false });
-        if (document.getElementById('zeypier-host-pin')) document.getElementById('zeypier-host-pin').value = '';
-        showToast('Zeypier 待機ホストを別トレイアイコンで起動しました');
-        void refreshZeypierSettingsUI();
-    } catch (error) {
-        showToast(String(error?.message || error));
-    }
+    await launchZeypierHost(pin);
 });
 
 document.getElementById('btn-zeypier-host-stop')?.addEventListener('click', async () => {
-    if (!isDesktop) return;
+    if (!isDesktop || zeypierHostBusy) return;
+    zeypierHostBusy = true;
+    updateZeypierHostControls();
     try {
         const { desktop } = await desktopReady;
         await desktop.zeypierStop();
-        showToast('Zeypier 待機ホストを停止しました');
-        void refreshZeypierSettingsUI();
+        showToast('PC 待機を停止しました');
     } catch (error) {
         showToast(String(error?.message || error));
+    } finally {
+        zeypierHostBusy = false;
+        await refreshZeypierSettingsUI();
     }
 });
 
@@ -3088,11 +3186,17 @@ document.getElementById('btn-zeypier-turn-save')?.addEventListener('click', () =
     const credential = document.getElementById('zeypier-turn-pass')?.value || '';
     if (!url) {
         localStorage.removeItem(ZEYPIER_TURN_KEY);
-        showToast('TURN設定をクリアしました（P2Pのみ）');
+        showToast('標準設定（直接 P2P 接続のみ）へ戻しました');
+        void refreshZeypierSettingsUI();
+        return;
+    }
+    if (!/^turns?:[^\s]+$/i.test(url)) {
+        showToast('接続先 URL は turn: または turns: から始まる形式で入力してください');
         return;
     }
     localStorage.setItem(ZEYPIER_TURN_KEY, JSON.stringify({ url, username, credential }));
     showToast('予備 TURN サーバー設定を保存しました');
+    void refreshZeypierSettingsUI();
 });
 
 document.getElementById('btn-zeypier-turn-clear')?.addEventListener('click', () => {
@@ -3100,7 +3204,8 @@ document.getElementById('btn-zeypier-turn-clear')?.addEventListener('click', () 
     if (document.getElementById('zeypier-turn-url')) document.getElementById('zeypier-turn-url').value = '';
     if (document.getElementById('zeypier-turn-user')) document.getElementById('zeypier-turn-user').value = '';
     if (document.getElementById('zeypier-turn-pass')) document.getElementById('zeypier-turn-pass').value = '';
-    showToast('予備 TURN サーバー設定をクリアしました');
+    showToast('ネットワーク設定を標準（直接 P2P のみ）へ戻しました');
+    void refreshZeypierSettingsUI();
 });
 
 // 拡張機能環境（chrome-extension://）の場合は導入案内ボタンを非表示にする
