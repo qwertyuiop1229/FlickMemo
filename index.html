@@ -470,6 +470,9 @@
                         <span class="material-symbols-outlined">terminal</span> 開発者
                     </button>
                     <button class="settings-tab-btn" data-tab="colors"><span class="material-symbols-outlined">colorize</span> カラーピッカー</button>
+                    <button class="settings-tab-btn" data-tab="zeypier">
+                        <span class="material-symbols-outlined">desktop_windows</span> Zeypier
+                    </button>
                     <button class="settings-tab-btn" data-tab="about">
                         <span class="material-symbols-outlined">info</span> アプリ情報
                     </button>
@@ -533,6 +536,57 @@
                     </div>
 
                     <div id="tab-content-colors" class="tab-content hidden"><div id="color-picker-settings"></div></div>
+                    <div id="tab-content-zeypier" class="tab-content hidden">
+                        <div class="setting-item-box">
+                            <div class="setting-text">
+                                <div class="setting-label">Zeypier リモートデスクトップ</div>
+                                <div class="setting-desc">FlickMemo の Google アカウントで自宅 PC へ P2P（WebRTC）接続します（選択時のみモジュール読込）。</div>
+                            </div>
+                            <button id="btn-open-zeypier" class="btn-primary-sm" type="button">
+                                <span class="material-symbols-outlined" style="font-size:16px;">open_in_full</span> Zeypier を開く
+                            </button>
+                        </div>
+
+                        <div id="zeypier-desktop-host-box" class="setting-item-box zeypier-desktop-box hidden">
+                            <div class="zeypier-box-header">
+                                <div class="setting-text">
+                                    <div class="setting-label">Windows 待機ホスト（別トレイ常駐）</div>
+                                    <div class="setting-desc">メモ本体とは別の色付き丸型アイコンでシステムトレイに常駐し、スリープ抑止・UPnP・ICE-TCP で待機します。</div>
+                                </div>
+                                <span id="zeypier-host-badge" class="badge-active">確認中</span>
+                            </div>
+                            <div class="zeypier-host-controls">
+                                <input id="zeypier-host-pin" class="m3-input-compact" type="password" inputmode="numeric" autocomplete="off" placeholder="接続用PIN（4文字以上・変更時のみ入力）" />
+                                <div class="setting-actions">
+                                    <button id="btn-zeypier-host-start" class="btn-primary-sm" type="button">
+                                        <span class="material-symbols-outlined" style="font-size:16px;">play_arrow</span> 待機を開始
+                                    </button>
+                                    <button id="btn-zeypier-host-stop" class="btn-danger-sm hidden" type="button">
+                                        <span class="material-symbols-outlined" style="font-size:16px;">stop</span> 停止
+                                    </button>
+                                </div>
+                            </div>
+                            <div id="zeypier-ffmpeg-hint" class="setting-desc" style="margin-top:0.35rem;"></div>
+                        </div>
+
+                        <details class="transfer-disclosure" style="margin-top:0.75rem;">
+                            <summary>詳細ネットワーク設定（予備 TURN サーバー・任意）</summary>
+                            <div class="zeypier-turn-box">
+                                <div class="setting-desc" style="margin-bottom:0.5rem;">
+                                    通常は空欄のまま（STUN / 自動UPnP / ICE-TCP）で中継サーバーなし接続します。厳しい制限網用の自前 TURN がある場合のみ入力してください。
+                                </div>
+                                <input id="zeypier-turn-url" class="m3-input-compact" type="text" placeholder="turn:example.com:3478 (任意)" />
+                                <div class="zeypier-turn-grid">
+                                    <input id="zeypier-turn-user" class="m3-input-compact" type="text" placeholder="ユーザー名 (任意)" />
+                                    <input id="zeypier-turn-pass" class="m3-input-compact" type="password" placeholder="認証パスワード (任意)" />
+                                </div>
+                                <div class="setting-actions" style="margin-top:0.5rem; justify-content:flex-end;">
+                                    <button id="btn-zeypier-turn-clear" class="btn-secondary-sm" type="button">クリア</button>
+                                    <button id="btn-zeypier-turn-save" class="btn-primary-sm" type="button">TURN設定を保存</button>
+                                </div>
+                            </div>
+                        </details>
+                    </div>
                     <div id="tab-content-developer" class="tab-content hidden">
                         <div class="developer-tab-container">
                             <div class="developer-toolbar">

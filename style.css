@@ -2855,3 +2855,58 @@ body.is-extension-popup {
 .temporary-receive li { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; padding: 8px 0; }
 .temporary-receive li strong { color: var(--m3-text); flex: 1 1 100%; overflow-wrap: anywhere; font-size: 13px; }
 .temporary-receive a { text-decoration: none; }
+
+/* Zeypier Settings Tab (MD3 consistent with FlickMemo settings) */
+.zeypier-desktop-box {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.65rem;
+    margin-top: 0.75rem;
+}
+.zeypier-box-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.75rem;
+}
+.zeypier-host-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.6rem;
+}
+.zeypier-host-controls .m3-input-compact {
+    flex: 1 1 200px;
+}
+.m3-input-compact {
+    width: 100%;
+    background: var(--m3-bg);
+    border: 1px solid var(--m3-border);
+    border-radius: 10px;
+    padding: 0.55rem 0.75rem;
+    color: var(--m3-text);
+    font-size: 0.84rem;
+    outline: none;
+}
+.m3-input-compact:focus {
+    border-color: var(--m3-primary);
+}
+.zeypier-turn-box {
+    background: var(--m3-surface-container);
+    border: 1px solid var(--m3-border);
+    border-radius: 12px;
+    padding: 0.85rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+.zeypier-turn-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.5rem;
+}
+@media (max-width: 520px) {
+    .zeypier-turn-grid {
+        grid-template-columns: 1fr;
+    }
+}

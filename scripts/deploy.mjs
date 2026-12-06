@@ -10,7 +10,17 @@ import { verifySigningKey, signUpdate } from './updater-signing.mjs';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const statePath = path.join(root, '.deploy-state.json');
 const npmCli = process.env.npm_execpath;
-const firebaseCli = process.env.APPDATA && path.join(process.env.APPDATA, 'npm/node_modules/firebase-tools/lib/bin/firebase.js');
+const firebaseJs = process.env.APPDATA && path.join(process.env.APPDATA, 'npm/node_modules/firebase-tools/lib/bin/firebase.js');
+const firebaseExe = process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, 'Programs/FirebaseCLI/firebase.exe');
+function runFirebase(args, capture = false) {
+    if (firebaseJs && existsSync(firebaseJs)) {
+        return run(process.execPath, [firebaseJs, ...args], capture);
+    }
+    if (firebaseExe && existsSync(firebaseExe)) {
+        return run(firebaseExe, args, capture);
+    }
+    throw new Error('Firebase CLIが見つかりません。%LOCALAPPDATA%\\Programs\\FirebaseCLI\\firebase.exe または npm install -g firebase-tools で導入してください');
+}
 async function run(command, args, capture = false) {
     return new Promise((resolve, reject) => {
         const child = spawn(command, args, { cwd: root, shell: false, stdio: capture ? ['ignore', 'pipe', 'pipe'] : 'inherit' });
@@ -72,10 +82,12 @@ async function waitForWindows(state) {
 
 async function main() {
     if (!npmCli || !existsSync(npmCli)) throw new Error('npm run deploy から実行してください');
-    if (!firebaseCli || !existsSync(firebaseCli)) throw new Error('Firebase CLIが見つかりません。npm install -g firebase-tools で導入してください');
+    if ((!firebaseJs || !existsSync(firebaseJs)) && (!firebaseExe || !existsSync(firebaseExe))) {
+        throw new Error('Firebase CLIが見つかりません。npm install -g firebase-tools で導入してください');
+    }
     const repository = repositoryFromRemote(await git('remote', 'get-url', 'origin'));
     await verifySigningKey(root);
-    await run(process.execPath, [firebaseCli, '--version'], true);
+    await runFirebase(['--version'], true);
     let state = await fs.readFile(statePath, 'utf8').then(JSON.parse).catch(error => { if (error.code === 'ENOENT') return null; throw error; });
     if (state && (state.repository !== repository || state.commit !== await git('rev-parse', 'HEAD') || await git('status', '--porcelain', '--', '.', ':(exclude)dist'))) {
         console.log('前回の配信後にコードが変わったため、修正版を新しいバージョンとして配信します');
@@ -122,7 +134,7 @@ async function main() {
     const update = await signUpdate(root,release,path.join(binaries,'FlickMemo-Setup.exe'));
     await fs.writeFile(path.join(directory,'update.json'),JSON.stringify(update,null,2));
     // The installed app/website now has one atomically published Hosting version.
-    await run(process.execPath, [firebaseCli, 'deploy', '--only', 'database,hosting']);
+    await runFirebase(['deploy', '--only', 'database,hosting']);
     await fs.rm(statePath);
     console.log(`公開完了: Web / PWA / 拡張 / Windows v${state.version}\nhttps://flickmemo-qwe.web.app/download#http-windows`);
 }

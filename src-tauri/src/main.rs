@@ -11,6 +11,7 @@ mod receive_files;
 mod retry;
 mod startup;
 mod updates;
+mod zeypier;
 
 use history_store::{Entry, Stats, Store};
 use serde::Serialize;
@@ -578,7 +579,10 @@ fn main() {
             color_picker::desktop_color_status,
             color_picker::desktop_color_settings,
             color_picker::desktop_color_pick,
-            color_picker::desktop_color_clear
+            color_picker::desktop_color_clear,
+            zeypier::zeypier_host_status,
+            zeypier::zeypier_host_start,
+            zeypier::zeypier_host_stop
         ])
         .setup(move |app| {
             let directory = if diagnostic {
@@ -661,6 +665,7 @@ fn main() {
             app.manage(Arc::new(Mutex::new(receiver)));
             app.manage(color_picker::start(shared.clone()));
             app.manage(Arc::new(updates::Updates::default()));
+            app.manage(zeypier::ZeypierHostState::default());
             history_sync::start(shared.clone());
             use tauri::{
                 menu::{Menu, MenuItem},

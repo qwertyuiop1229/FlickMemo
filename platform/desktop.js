@@ -36,6 +36,9 @@ export const desktop = {
     colorStatus: () => invoke('desktop_color_status'),
     colorSettings: preferences => invoke('desktop_color_settings', { preferences }),
     colorClear: () => invoke('desktop_color_clear'),
+    zeypierStatus: () => invoke('zeypier_host_status'),
+    zeypierStart: ({ pin = '', turnJson = '', trayOnly = false } = {}) => invoke('zeypier_host_start', { pin, turnJson, trayOnly }),
+    zeypierStop: () => invoke('zeypier_host_stop'),
     colorChanged: async callback => {
         const listeners = await Promise.all([
             listen('desktop-color-picked', event => callback(event.payload)),

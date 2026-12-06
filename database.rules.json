@@ -95,6 +95,25 @@
           ".validate": false
         }
       }
+    },
+    "zeypierRooms": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid",
+        "host": {
+          ".validate": "newData.hasChildren(['online', 'updatedAt'])"
+        },
+        "sessions": {
+          "$sessionId": {
+            "offer": {
+              ".validate": "newData.hasChildren(['type', 'sdp'])"
+            },
+            "answer": {
+              ".validate": "newData.hasChildren(['type', 'sdp'])"
+            }
+          }
+        }
+      }
     }
   }
 }
