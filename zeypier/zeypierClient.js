@@ -12,19 +12,25 @@ import './zeypier.css';
 const DEVICE_MODE_KEY = 'zeypier_device_mode';
 const POINTER_MODE_KEY = 'zeypier_pointer_mode';
 const CMD_TO_CTRL_KEY = 'zeypier_cmd_to_ctrl';
+const TRACKPAD_SENS_KEY = 'zeypier_trackpad_sens';
 export const TURN_STORAGE_KEY = 'zeypier_turn_config';
+
+const HOST_FRESHNESS_MS = 28_000;
+const TAP_SLOP_PX = 13;
 
 const DEFAULT_STUN = [
   { urls: 'stun:stun.l.google.com:19302' },
   { urls: 'stun:stun1.l.google.com:19302' },
+  { urls: 'stun:stun2.l.google.com:19302' },
   { urls: 'stun:stun.cloudflare.com:3478' }
 ];
 
 const QUALITY_PRESETS = [
-  { label: '1080p60', maxWidth: 1920, fps: 60, bitrateMbps: 8 },
-  { label: '1080p120', maxWidth: 1920, fps: 120, bitrateMbps: 12 },
-  { label: '原寸60', maxWidth: 0, fps: 60, bitrateMbps: 12 },
-  { label: '720p60', maxWidth: 1280, fps: 60, bitrateMbps: 4 }
+  { label: '標準60', maxWidth: 1920, fps: 60, bitrateMbps: 8 },
+  { label: 'ゲーム60', maxWidth: 1920, fps: 60, bitrateMbps: 16 },
+  { label: '1080p120', maxWidth: 1920, fps: 120, bitrateMbps: 20 },
+  { label: '原寸60', maxWidth: 0, fps: 60, bitrateMbps: 20 },
+  { label: '軽量60', maxWidth: 1280, fps: 60, bitrateMbps: 4 }
 ];
 
 export function loadTurnConfig() {
@@ -128,15 +134,19 @@ function createOverlayMarkup() {
 
       <input id="zp-hw-catcher" class="zp-hw-catcher" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-hidden="true" />
 
+      <div id="zp-conn-banner" class="zp-conn-banner zp-hidden">通信が不安定です（再応答待機中...）</div>
+
       <nav id="zp-hud-pill" class="zp-hud-pill" aria-label="Zeypier 操作バー">
         <button id="zp-rtt-btn" type="button" class="zp-hud-chip">
           <span class="zp-dot-live"></span>
           <span id="zp-rtt-text">-- ms</span>
         </button>
+        <button id="zp-mon-btn" type="button" class="zp-hud-btn zp-hidden">画面 1</button>
         <button id="zp-pointer-btn" type="button" class="zp-hud-btn">
           <span id="zp-pointer-label">トラックパッド</span>
         </button>
         <button id="zp-drag-btn" type="button" class="zp-hud-btn">ドラッグ</button>
+        <button id="zp-gamepad-btn" type="button" class="zp-hud-btn">ゲーム</button>
         <button id="zp-kb-btn" type="button" class="zp-hud-btn">キーボード</button>
         <button id="zp-zoom-reset-btn" type="button" class="zp-hud-btn zp-hidden">
           <span id="zp-zoom-label">1.0x</span>
@@ -155,6 +165,36 @@ function createOverlayMarkup() {
         <span id="zp-mini-rtt">Z</span>
       </button>
 
+      <!-- Optional Virtual Touch Gamepad Layer -->
+      <div id="zp-gamepad-layer" class="zp-gamepad-layer zp-hidden" aria-label="ゲームパッド">
+        <div class="zp-gp-cluster">
+          <div class="zp-gp-row">
+            <button type="button" class="zp-gp-btn zp-gp-key" data-code="Escape" data-key="Escape">Esc</button>
+            <button type="button" class="zp-gp-btn zp-gp-key" data-code="KeyE" data-key="e">E</button>
+            <button type="button" class="zp-gp-btn zp-gp-key" data-code="ShiftLeft" data-key="Shift">Shift</button>
+          </div>
+          <div class="zp-gp-dpad">
+            <div></div>
+            <button type="button" class="zp-gp-btn zp-gp-key" data-code="KeyW" data-key="w">W</button>
+            <div></div>
+            <button type="button" class="zp-gp-btn zp-gp-key" data-code="KeyA" data-key="a">A</button>
+            <button type="button" class="zp-gp-btn zp-gp-key" data-code="KeyS" data-key="s">S</button>
+            <button type="button" class="zp-gp-btn zp-gp-key" data-code="KeyD" data-key="d">D</button>
+          </div>
+        </div>
+        <div class="zp-gp-cluster">
+          <div class="zp-gp-row" style="justify-content:flex-end;">
+            <button type="button" class="zp-gp-btn" id="zp-gp-slot-prev">◀</button>
+            <button type="button" class="zp-gp-btn" id="zp-gp-slot-next">▶</button>
+          </div>
+          <div class="zp-gp-actions">
+            <button type="button" class="zp-gp-btn primary zp-gp-mouse" data-button="left">左 (攻撃)</button>
+            <button type="button" class="zp-gp-btn zp-gp-mouse" data-button="right">右 (使用)</button>
+            <button type="button" class="zp-gp-btn zp-gp-key" data-code="Space" data-key=" " style="grid-column:span 2;">ジャンプ (Space)</button>
+          </div>
+        </div>
+      </div>
+
       <div id="zp-kb-dock" class="zp-kb-dock zp-hidden">
         <div class="zp-keys-strip">
           <button type="button" class="zp-key zp-qk" data-code="Escape" data-key="Escape">Esc</button>
@@ -165,11 +205,15 @@ function createOverlayMarkup() {
           <button type="button" class="zp-key zp-qk" data-code="KeyC" data-key="c" data-ctrl="1">Ctrl+C</button>
           <button type="button" class="zp-key zp-qk" data-code="KeyV" data-key="v" data-ctrl="1">Ctrl+V</button>
           <button type="button" class="zp-key zp-qk" data-code="Tab" data-key="Tab" data-alt="1">Alt+Tab</button>
+          <button type="button" class="zp-key zp-qk" data-code="KeyD" data-key="d" data-meta="1">Win+D</button>
+          <button type="button" class="zp-key zp-qk" data-code="Escape" data-key="Escape" data-ctrl="1" data-shift="1">タスク管理</button>
+          <button type="button" class="zp-key zp-qk" data-code="F4" data-key="F4" data-alt="1">Alt+F4</button>
           <button type="button" class="zp-key zp-qk" data-code="ArrowLeft" data-key="ArrowLeft">←</button>
           <button type="button" class="zp-key zp-qk" data-code="ArrowUp" data-key="ArrowUp">↑</button>
           <button type="button" class="zp-key zp-qk" data-code="ArrowDown" data-key="ArrowDown">↓</button>
           <button type="button" class="zp-key zp-qk" data-code="ArrowRight" data-key="ArrowRight">→</button>
           <button type="button" class="zp-key" id="zp-rclick-btn">右クリック</button>
+          <button type="button" class="zp-key" id="zp-mclick-btn">中クリック</button>
         </div>
         <form id="zp-ime-form" class="zp-ime-row">
           <input id="zp-ime-input" class="zp-input zp-ime-field" type="text" placeholder="文字・日本語を入力して送信..." autocomplete="off" />
@@ -177,14 +221,42 @@ function createOverlayMarkup() {
           <button id="zp-kb-close-btn" type="button" class="zp-tonal-btn zp-compact">閉じる</button>
         </form>
       </div>
+
+      <!-- Clear Disconnection Overlay -->
+      <div id="zp-disconnect-overlay" class="zp-disconnect-overlay zp-hidden">
+        <div class="zp-card">
+          <div class="zp-hero-icon danger" aria-hidden="true">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="1" y1="1" x2="23" y2="23"></line>
+              <path d="M16.72 11.06A10.94 10.94 0 0 1 19 12.55"></path>
+              <path d="M5 12.55a10.94 10.94 0 0 1 5.17-2.39"></path>
+              <path d="M10.71 5.05A16 16 0 0 1 22.58 9"></path>
+              <path d="M1.42 9a15.91 15.91 0 0 1 4.7-2.88"></path>
+              <path d="M8.53 16.11a6 6 0 0 1 6.95 0"></path>
+              <circle cx="12" cy="20" r="1"></circle>
+            </svg>
+          </div>
+          <h2 class="zp-headline">接続が切断されました</h2>
+          <p id="zp-disconnect-reason" class="zp-body">自宅PCとの通信が途切れました。</p>
+          <div class="zp-disconnect-actions">
+            <button id="zp-reconnect-btn" type="button" class="zp-filled-btn">再接続する</button>
+            <button id="zp-back-setup-btn" type="button" class="zp-tonal-btn">接続画面へ戻る</button>
+          </div>
+        </div>
+      </div>
     </section>
 
     <aside id="zp-sheet" class="zp-sheet zp-hidden" aria-label="Zeypier 設定と診断">
       <div class="zp-sheet-card">
         <div class="zp-sheet-handle" aria-hidden="true"></div>
         <div class="zp-sheet-head">
-          <h2>設定・通信診断</h2>
+          <h2>設定・マルチ画面・通信診断</h2>
           <button id="zp-sheet-close-btn" type="button" class="zp-text-btn zp-compact">閉じる</button>
+        </div>
+
+        <div id="zp-mon-section" class="zp-sheet-section zp-hidden">
+          <div class="zp-sheet-label">表示モニター切替 <button id="zp-mon-refresh" type="button" class="zp-text-btn zp-compact">再検出</button></div>
+          <div id="zp-mon-list" class="zp-row-switches"></div>
         </div>
 
         <div class="zp-sheet-section">
@@ -199,19 +271,39 @@ function createOverlayMarkup() {
 
         <div class="zp-sheet-section">
           <div class="zp-sheet-label">映像品質・フレームレート</div>
-          <div id="zp-q-seg" class="zp-seg-group">
-            <button type="button" class="zp-seg-btn" data-q="0">1080p60</button>
-            <button type="button" class="zp-seg-btn" data-q="1">1080p120</button>
-            <button type="button" class="zp-seg-btn" data-q="2">原寸60</button>
-            <button type="button" class="zp-seg-btn" data-q="3">720p60</button>
+          <div id="zp-q-seg" class="zp-seg-group q5">
+            <button type="button" class="zp-seg-btn" data-q="0">標準60</button>
+            <button type="button" class="zp-seg-btn" data-q="1">ゲーム60</button>
+            <button type="button" class="zp-seg-btn" data-q="2">1080p120</button>
+            <button type="button" class="zp-seg-btn" data-q="3">原寸60</button>
+            <button type="button" class="zp-seg-btn" data-q="4">軽量60</button>
+          </div>
+        </div>
+
+        <div class="zp-sheet-section">
+          <div class="zp-sheet-label">
+            <span>トラックパッド / 視点感度</span>
+            <span id="zp-sens-val">1.6x</span>
+          </div>
+          <div class="zp-range-row">
+            <input id="zp-sens-range" class="zp-range" type="range" min="0.5" max="3.5" step="0.1" value="1.6" />
           </div>
         </div>
 
         <div class="zp-row-switches">
           <button id="zp-cmd-ctrl-btn" type="button" class="zp-tonal-btn zp-compact">⌘ Cmd → Ctrl: ON</button>
-          <button id="zp-hw-ime-btn" type="button" class="zp-tonal-btn zp-compact">外部KB日本語モード: OFF</button>
+          <button id="zp-hw-ime-btn" type="button" class="zp-tonal-btn zp-compact">外部KB日本語: OFF</button>
           <button id="zp-plock-btn" type="button" class="zp-tonal-btn zp-compact">ポインターロック</button>
           <button id="zp-fs-btn" type="button" class="zp-tonal-btn zp-compact">全画面</button>
+        </div>
+
+        <div class="zp-sheet-section">
+          <div class="zp-sheet-label">PC クリップボード同期</div>
+          <div class="zp-row-switches">
+            <button id="zp-clip-push-btn" type="button" class="zp-tonal-btn zp-compact" disabled>端末からPCへ送る</button>
+            <button id="zp-clip-pull-btn" type="button" class="zp-tonal-btn zp-compact" disabled>PCから取得</button>
+          </div>
+          <input id="zp-clip-preview" class="zp-input" type="text" placeholder="クリップボード取得結果 / 送信テキスト" style="padding:8px 10px;font-size:0.84rem;" />
         </div>
 
         <div id="zp-sheet-net" class="zp-mono-box">経路情報: 未接続</div>
@@ -271,12 +363,18 @@ export function openZeypier({ auth, db, rtdbPrefix = 'zeypierRooms', turnConfig 
     remoteVideo: q('zp-remote-video'),
     videoPlaceholder: q('zp-video-placeholder'),
     hwCatcher: q('zp-hw-catcher'),
+    connBanner: q('zp-conn-banner'),
     hudPill: q('zp-hud-pill'),
     rttBtn: q('zp-rtt-btn'),
     rttText: q('zp-rtt-text'),
+    monBtn: q('zp-mon-btn'),
     pointerBtn: q('zp-pointer-btn'),
     pointerLabel: q('zp-pointer-label'),
     dragBtn: q('zp-drag-btn'),
+    gamepadBtn: q('zp-gamepad-btn'),
+    gamepadLayer: q('zp-gamepad-layer'),
+    gpSlotPrev: q('zp-gp-slot-prev'),
+    gpSlotNext: q('zp-gp-slot-next'),
     kbBtn: q('zp-kb-btn'),
     zoomResetBtn: q('zp-zoom-reset-btn'),
     zoomLabel: q('zp-zoom-label'),
@@ -287,17 +385,30 @@ export function openZeypier({ auth, db, rtdbPrefix = 'zeypierRooms', turnConfig 
     miniRtt: q('zp-mini-rtt'),
     kbDock: q('zp-kb-dock'),
     rclickBtn: q('zp-rclick-btn'),
+    mclickBtn: q('zp-mclick-btn'),
     imeForm: q('zp-ime-form'),
     imeInput: q('zp-ime-input'),
     kbCloseBtn: q('zp-kb-close-btn'),
+    disconnectOverlay: q('zp-disconnect-overlay'),
+    disconnectReason: q('zp-disconnect-reason'),
+    reconnectBtn: q('zp-reconnect-btn'),
+    backSetupBtn: q('zp-back-setup-btn'),
     sheet: q('zp-sheet'),
     sheetCloseBtn: q('zp-sheet-close-btn'),
+    monSection: q('zp-mon-section'),
+    monRefresh: q('zp-mon-refresh'),
+    monList: q('zp-mon-list'),
     devSeg: q('zp-dev-seg'),
     qSeg: q('zp-q-seg'),
+    sensRange: q('zp-sens-range'),
+    sensVal: q('zp-sens-val'),
     cmdCtrlBtn: q('zp-cmd-ctrl-btn'),
     hwImeBtn: q('zp-hw-ime-btn'),
     plockBtn: q('zp-plock-btn'),
     fsBtn: q('zp-fs-btn'),
+    clipPushBtn: q('zp-clip-push-btn'),
+    clipPullBtn: q('zp-clip-pull-btn'),
+    clipPreview: q('zp-clip-preview'),
     sheetNet: q('zp-sheet-net'),
     pingBtn: q('zp-ping-btn'),
     kfBtn: q('zp-kf-btn'),
@@ -310,6 +421,7 @@ export function openZeypier({ auth, db, rtdbPrefix = 'zeypierRooms', turnConfig 
 
   dom.accountSub.textContent = user.email || user.uid;
 
+  let latestHostData = null;
   let hostOnline = false;
   let pc = null;
   let controlDc = null;
@@ -318,17 +430,23 @@ export function openZeypier({ auth, db, rtdbPrefix = 'zeypierRooms', turnConfig 
   let sessionRef = null;
   let unsubs = [];
   let unlocked = false;
+  let intentionalClose = false;
   let pingTimer = null;
-  let stallTimer = null;
+  let healthTimer = null;
+  let lastPongAt = 0;
   let lastFramesDecoded = -1;
   let stallStrikes = 0;
   let lastRecoveryAt = 0;
   let qualityIndex = 0;
+  let monitors = [];
+  let activeMonitorIndex = 0;
 
   let devicePreference = localStorage.getItem(DEVICE_MODE_KEY) || 'auto';
   let pointerPreference = localStorage.getItem(POINTER_MODE_KEY) || '';
   let cmdToCtrl = localStorage.getItem(CMD_TO_CTRL_KEY) !== 'false';
+  let trackpadSens = Math.min(3.5, Math.max(0.5, Number(localStorage.getItem(TRACKPAD_SENS_KEY)) || 1.6));
   let dragLocked = false;
+  let gamepadMode = false;
   let hwImeActive = false;
   let zoomScale = 1;
   let panX = 0;
@@ -367,21 +485,49 @@ export function openZeypier({ auth, db, rtdbPrefix = 'zeypierRooms', turnConfig 
     return detectDeviceKind() === 'desktop' ? 'direct' : 'trackpad';
   }
 
+  function renderMonitorControls() {
+    if (!Array.isArray(monitors) || monitors.length <= 1) {
+      dom.monBtn.classList.add('zp-hidden');
+      dom.monSection.classList.add('zp-hidden');
+      return;
+    }
+    dom.monBtn.classList.remove('zp-hidden');
+    dom.monBtn.textContent = `画面 ${activeMonitorIndex + 1}/${monitors.length}`;
+    dom.monSection.classList.remove('zp-hidden');
+    dom.monList.innerHTML = '';
+    monitors.forEach((m, i) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `zp-tonal-btn zp-compact${i === activeMonitorIndex ? ' active' : ''}`;
+      btn.textContent = m.name || `画面 ${i + 1}`;
+      btn.onclick = () => {
+        sendControl({ type: 'switch_monitor', monitorIndex: i });
+        refocusStage(btn);
+      };
+      dom.monList.appendChild(btn);
+    });
+  }
+
   function updateUIState() {
     dom.devSeg.querySelectorAll('.zp-seg-btn').forEach((b) => b.classList.toggle('active', b.dataset.mode === devicePreference));
     dom.qSeg.querySelectorAll('.zp-seg-btn').forEach((b) => b.classList.toggle('active', Number(b.dataset.q) === qualityIndex));
     const pMode = getPointerMode();
     dom.pointerLabel.textContent = pMode === 'trackpad' ? 'トラックパッド' : '直接タッチ';
     dom.pointerBtn.classList.toggle('active', pMode === 'trackpad');
+    dom.gamepadBtn.classList.toggle('active', gamepadMode);
+    dom.gamepadLayer.classList.toggle('zp-hidden', !gamepadMode || !unlocked);
+    dom.sensRange.value = String(trackpadSens);
+    dom.sensVal.textContent = `${trackpadSens.toFixed(1)}x`;
     dom.cmdCtrlBtn.textContent = `⌘ Cmd → Ctrl: ${cmdToCtrl ? 'ON' : 'OFF'}`;
     dom.cmdCtrlBtn.classList.toggle('active', cmdToCtrl);
-    dom.hwImeBtn.textContent = `外部KB日本語モード: ${hwImeActive ? 'ON' : 'OFF'}`;
+    dom.hwImeBtn.textContent = `外部KB日本語: ${hwImeActive ? 'ON' : 'OFF'}`;
     dom.hwImeBtn.classList.toggle('active', hwImeActive);
+    renderMonitorControls();
   }
 
   function refocusStage(el) {
     el?.blur?.();
-    if (unlocked) {
+    if (unlocked && dom.disconnectOverlay.classList.contains('zp-hidden')) {
       (hwImeActive ? dom.hwCatcher : dom.videoStage).focus({ preventScroll: true });
     }
   }
@@ -426,11 +572,11 @@ export function openZeypier({ auth, db, rtdbPrefix = 'zeypierRooms', turnConfig 
     if ('jitterBufferTarget' in r) r.jitterBufferTarget = 0;
   }
 
-  // Host presence listener on isolated zeypierRooms/<uid>/host
-  const hostUnsub = onValue(ref(db, `${rtdbPrefix}/${user.uid}/host`), (snap) => {
-    const data = snap.val();
-    const fresh = data && data.online === true && Date.now() - (data.updatedAt || 0) < 90_000;
-    hostOnline = Boolean(fresh);
+  function evaluateHostStatus() {
+    const data = latestHostData;
+    const updatedAt = Number(data?.updatedAt || 0);
+    const fresh = Boolean(data && data.online === true && updatedAt > 0 && (Date.now() - updatedAt) < HOST_FRESHNESS_MS);
+    hostOnline = fresh;
     if (hostOnline) {
       dom.hostPill.textContent = 'PCオンライン';
       dom.hostPill.className = 'zp-pill-badge ok';
@@ -441,26 +587,70 @@ export function openZeypier({ auth, db, rtdbPrefix = 'zeypierRooms', turnConfig 
       dom.hostPill.textContent = 'PCオフライン';
       dom.hostPill.className = 'zp-pill-badge warn';
       dom.hostDot.classList.remove('online');
-      dom.hostStatusText.textContent = '自宅PCの Zeypier ホストが起動するのを待っています...';
+      dom.hostStatusText.textContent = data?.online === false
+        ? '自宅PCの Zeypier ホストは停止しています'
+        : '自宅PCの Zeypier ホストが起動するのを待っています...';
       if (!pc) dom.connectBtn.disabled = true;
     }
+  }
+
+  // Host presence listener + 3s expiry ticker on isolated zeypierRooms/<uid>/host
+  const hostUnsub = onValue(ref(db, `${rtdbPrefix}/${user.uid}/host`), (snap) => {
+    latestHostData = snap.val();
+    evaluateHostStatus();
   }, (err) => {
     dom.hostPill.textContent = '読取エラー';
     dom.hostStatusText.textContent = `RTDB エラー: ${err.message}`;
   });
+  const presenceTicker = setInterval(evaluateHostStatus, 3000);
+
+  function showDisconnectState(reasonText) {
+    if (destroyed) return;
+    const msg = reasonText || '自宅PCとの接続が切断されました。';
+    dom.connBanner.classList.add('zp-hidden');
+    dom.remoteVideo.classList.add('stale');
+    dom.disconnectReason.textContent = msg;
+    dom.disconnectOverlay.classList.remove('zp-hidden');
+    cleanupConn({ returnToSetup: false });
+  }
 
   function startWatchdogs() {
     stopWatchdogs();
+    lastPongAt = Date.now();
     lastFramesDecoded = -1;
     stallStrikes = 0;
+    dom.connBanner.classList.add('zp-hidden');
+    dom.remoteVideo.classList.remove('stale');
+    dom.disconnectOverlay.classList.add('zp-hidden');
+
     sendUnreliable({ type: 'ping', ts: Date.now() });
     pingTimer = setInterval(() => {
       sendUnreliable({ type: 'ping', ts: Date.now() });
-    }, 3000);
+    }, 2000);
 
-    // Anti-freeze watchdog: detects stalled H.264 decoder while connection is still alive
-    stallTimer = setInterval(async () => {
+    // Dual watchdog: (1) disconnect/hang detector via pong RTT, (2) decoder stall recovery via framesDecoded
+    healthTimer = setInterval(async () => {
       if (!pc || !unlocked) return;
+      const now = Date.now();
+      const pongAge = now - lastPongAt;
+      const iceState = pc.iceConnectionState;
+      const connState = pc.connectionState;
+
+      if (connState === 'failed' || connState === 'closed' || iceState === 'failed' || iceState === 'closed') {
+        showDisconnectState('WebRTC の通信経路が終了しました。');
+        return;
+      }
+
+      const unstable = connState === 'disconnected' || iceState === 'disconnected' || pongAge > 4500;
+      dom.connBanner.classList.toggle('zp-hidden', !unstable);
+      if (unstable) {
+        dom.connBanner.textContent = `通信が不安定です（無応答 ${Math.round(pongAge / 1000)}秒）`;
+      }
+      if (pongAge > 10000) {
+        showDisconnectState('PC側からの応答が10秒以上途絶えたため切断しました。');
+        return;
+      }
+
       try {
         if (dom.remoteVideo.paused && dom.remoteVideo.srcObject) {
           dom.remoteVideo.play().catch(() => {});
@@ -475,7 +665,6 @@ export function openZeypier({ auth, db, rtdbPrefix = 'zeypierRooms', turnConfig 
         if (decoded >= 0) {
           if (decoded === lastFramesDecoded) {
             stallStrikes++;
-            const now = Date.now();
             if (stallStrikes >= 2 && now - lastRecoveryAt > 4000) {
               lastRecoveryAt = now;
               if (stallStrikes >= 4) {
@@ -492,12 +681,12 @@ export function openZeypier({ auth, db, rtdbPrefix = 'zeypierRooms', turnConfig 
           }
         }
       } catch {}
-    }, 2000);
+    }, 1500);
   }
 
   function stopWatchdogs() {
     if (pingTimer) { clearInterval(pingTimer); pingTimer = null; }
-    if (stallTimer) { clearInterval(stallTimer); stallTimer = null; }
+    if (healthTimer) { clearInterval(healthTimer); healthTimer = null; }
   }
 
   async function updateStats() {
@@ -517,14 +706,17 @@ export function openZeypier({ auth, db, rtdbPrefix = 'zeypierRooms', turnConfig 
         const rip = rem?.address || rem?.ip || '?';
         const isV6 = lip.includes(':') || rip.includes(':');
         const proto = (loc?.protocol || 'udp').toUpperCase();
-        const text = `${isV6 ? 'IPv6' : 'IPv4'} ${proto} | Local(${loc?.candidateType || '?'}) ${lip}:${loc?.port || '?'} <-> Remote(${rem?.candidateType || '?'}) ${rip}:${rem?.port || '?'}`;
+        const vw = dom.remoteVideo.videoWidth;
+        const vh = dom.remoteVideo.videoHeight;
+        const res = vw && vh ? ` | ${vw}x${vh}` : '';
+        const text = `${isV6 ? 'IPv6' : 'IPv4'} ${proto} | Local(${loc?.candidateType || '?'}) ${lip}:${loc?.port || '?'} <-> Remote(${rem?.candidateType || '?'}) ${rip}:${rem?.port || '?'}${res}`;
         dom.netInfo.textContent = text;
         dom.sheetNet.textContent = text;
       }
     } catch {}
   }
 
-  function cleanupConn() {
+  function cleanupConn({ returnToSetup = true } = {}) {
     stopWatchdogs();
     unsubs.forEach((fn) => { try { fn(); } catch {} });
     unsubs = [];
@@ -536,32 +728,48 @@ export function openZeypier({ auth, db, rtdbPrefix = 'zeypierRooms', turnConfig 
 
     unlocked = false;
     dragLocked = false;
+    gamepadMode = false;
     zoomScale = 1; panX = 0; panY = 0;
     applyVideoTransform();
     dom.dragBtn.classList.remove('active');
-    dom.remoteVideo.srcObject = null;
-    dom.videoPlaceholder.classList.remove('zp-hidden');
-    dom.viewport.classList.add('zp-hidden');
+    dom.gamepadBtn.classList.remove('active');
+    dom.gamepadLayer.classList.add('zp-hidden');
+    dom.connBanner.classList.add('zp-hidden');
     dom.kbDock.classList.add('zp-hidden');
     dom.kbBtn.classList.remove('active');
     dom.hudPill.classList.remove('zp-hidden');
     dom.expandBtn.classList.add('zp-hidden');
-    dom.setup.classList.remove('zp-hidden');
-    dom.connectCard.classList.remove('zp-hidden');
-    dom.pinCard.classList.add('zp-hidden');
-    dom.connectBtn.textContent = '自宅PCへ P2P 接続';
-    dom.connectBtn.disabled = !hostOnline;
     dom.pingBtn.disabled = true;
     dom.kfBtn.disabled = true;
     dom.relBtn.disabled = true;
+    dom.clipPushBtn.disabled = true;
+    dom.clipPullBtn.disabled = true;
     dom.chatInput.disabled = true;
     dom.chatSend.disabled = true;
     dom.rttText.textContent = '-- ms';
+
+    if (returnToSetup) {
+      dom.disconnectOverlay.classList.add('zp-hidden');
+      dom.remoteVideo.classList.remove('stale');
+      dom.remoteVideo.srcObject = null;
+      dom.videoPlaceholder.classList.remove('zp-hidden');
+      dom.viewport.classList.add('zp-hidden');
+      dom.setup.classList.remove('zp-hidden');
+      dom.connectCard.classList.remove('zp-hidden');
+      dom.pinCard.classList.add('zp-hidden');
+      dom.connectBtn.textContent = '自宅PCへ P2P 接続';
+      evaluateHostStatus();
+    }
   }
 
   async function startConnect() {
-    if (pc) return;
+    if (pc) {
+      cleanupConn({ returnToSetup: false });
+    }
+    intentionalClose = false;
     unlocked = false;
+    dom.disconnectOverlay.classList.add('zp-hidden');
+    dom.remoteVideo.classList.remove('stale');
     dom.connectBtn.disabled = true;
     dom.connectBtn.textContent = '接続中...';
     dom.netInfo.classList.remove('zp-hidden');
@@ -597,8 +805,12 @@ export function openZeypier({ auth, db, rtdbPrefix = 'zeypierRooms', turnConfig 
           appendLog('System', '制御チャネルが開通しました（PIN認証待ち）。');
         };
         ch.onclose = () => {
-          appendLog('System', '接続が閉じられました。');
-          cleanupConn();
+          appendLog('System', '制御チャネルが閉じられました。');
+          if (!intentionalClose && unlocked) {
+            showDisconnectState('PC側の待機ホストが終了したか、通信が切断されました。');
+          } else {
+            cleanupConn({ returnToSetup: true });
+          }
         };
       } else {
         ch.onopen = () => appendLog('System', '超低遅延入力/Pingチャネルが開通しました。');
@@ -611,6 +823,8 @@ export function openZeypier({ auth, db, rtdbPrefix = 'zeypierRooms', turnConfig 
           case 'auth_result':
             if (msg.ok) {
               unlocked = true;
+              monitors = Array.isArray(msg.monitors) ? msg.monitors : [];
+              activeMonitorIndex = Number(msg.monitorIndex) || 0;
               dom.setup.classList.add('zp-hidden');
               dom.pinCard.classList.add('zp-hidden');
               dom.viewport.classList.remove('zp-hidden');
@@ -618,28 +832,47 @@ export function openZeypier({ auth, db, rtdbPrefix = 'zeypierRooms', turnConfig 
               dom.chatSend.disabled = false;
               dom.kfBtn.disabled = false;
               dom.relBtn.disabled = false;
+              dom.clipPushBtn.disabled = false;
+              dom.clipPullBtn.disabled = false;
+              dom.pingBtn.disabled = false;
               updateUIState();
               startWatchdogs();
               updateStats();
               dom.videoStage.focus({ preventScroll: true });
-              appendLog('System', `PIN認証成功（エンコーダ: ${msg.encoder || 'auto'}）`);
+              appendLog('System', `PIN認証成功（エンコーダ: ${msg.encoder || 'auto'} / 画面数: ${monitors.length || 1}）`);
               setTimeout(() => {
                 if (unlocked && dom.remoteVideo.videoWidth === 0) sendControl({ type: 'request_keyframe' });
-              }, 1800);
+              }, 1600);
             } else {
               dom.pinMsg.textContent = msg.message || 'PINコードが正しくありません。';
-              dom.pinMsg.style.color = '#ffb4ab';
+              dom.pinMsg.style.color = 'var(--m3-danger, #f28b82)';
             }
+            break;
+          case 'monitor_changed':
+          case 'monitors':
+            monitors = Array.isArray(msg.monitors) ? msg.monitors : monitors;
+            activeMonitorIndex = Number(msg.monitorIndex) || 0;
+            updateUIState();
+            appendLog('System', `操作モニターを「${monitors[activeMonitorIndex]?.name || `画面 ${activeMonitorIndex + 1}`}」へ設定しました。`);
+            break;
+          case 'clipboard_data':
+            dom.clipPreview.value = msg.text || '';
+            navigator.clipboard?.writeText?.(msg.text || '').catch(() => {});
+            appendLog('Clipboard', 'PCクリップボードを取得しました。');
+            break;
+          case 'clipboard_ack':
+            appendLog('Clipboard', 'PCクリップボードへ送信しました。');
             break;
           case 'chat':
             appendLog('PC', msg.text || '');
             break;
           case 'pong':
+            lastPongAt = Date.now();
             if (typeof msg.ts === 'number') {
               const rtt = Math.max(0, Date.now() - msg.ts);
               dom.rttText.textContent = `${rtt} ms`;
               dom.miniRtt.textContent = `${rtt}ms`;
-              dom.rttBtn.classList.toggle('warn', rtt >= 60);
+              dom.rttBtn.classList.toggle('warn', rtt >= 80);
               if (!dom.sheet.classList.contains('zp-hidden')) appendLog('Ping', `往復遅延 (RTT): ${rtt} ms`);
             }
             break;
@@ -669,10 +902,18 @@ export function openZeypier({ auth, db, rtdbPrefix = 'zeypierRooms', turnConfig 
       const st = pc.connectionState;
       if (st === 'connected') {
         dom.pingBtn.disabled = false;
+        dom.connBanner.classList.add('zp-hidden');
         updateStats();
-      } else if (st === 'failed' || st === 'disconnected' || st === 'closed') {
+      } else if (st === 'disconnected') {
+        dom.connBanner.classList.remove('zp-hidden');
+        dom.connBanner.textContent = '通信が一時停止しました（復帰待機中...）';
+      } else if (st === 'failed' || st === 'closed') {
         appendLog('System', `WebRTC 状態: ${st}`);
-        if (st === 'failed' || st === 'closed') cleanupConn();
+        if (!intentionalClose && unlocked) {
+          showDisconnectState('P2P 通信が切断されました（経路喪失）。');
+        } else {
+          cleanupConn({ returnToSetup: true });
+        }
       }
     };
 
@@ -690,22 +931,36 @@ export function openZeypier({ auth, db, rtdbPrefix = 'zeypierRooms', turnConfig 
     }
     candQueue.length = 0;
 
-    let applied = false;
+    // Buffer remote ICE candidates cleanly until setRemoteDescription(answer) completes.
+    let remoteDescSet = false;
+    const pendingRemoteCands = [];
+    const flushRemoteCand = async (cand) => {
+      if (!cand || !pc) return;
+      try { await pc.addIceCandidate(new RTCIceCandidate(cand)); } catch {}
+    };
+
     unsubs.push(onValue(ref(db, `${rtdbPrefix}/${user.uid}/sessions/${sessionId}/answer`), async (snap) => {
       const val = snap.val();
-      if (!val || !val.sdp || applied || !pc) return;
-      applied = true;
+      if (!val || !val.sdp || remoteDescSet || !pc) return;
       await pc.setRemoteDescription(new RTCSessionDescription({ type: val.type || 'answer', sdp: val.sdp }));
+      remoteDescSet = true;
+      for (const c of pendingRemoteCands) await flushRemoteCand(c);
+      pendingRemoteCands.length = 0;
     }));
     unsubs.push(onChildAdded(ref(db, `${rtdbPrefix}/${user.uid}/sessions/${sessionId}/hostCandidates`), async (snap) => {
       const cand = snap.val();
       if (!cand || !pc) return;
-      try { await pc.addIceCandidate(new RTCIceCandidate(cand)); } catch {}
+      if (!remoteDescSet) {
+        pendingRemoteCands.push(cand);
+        return;
+      }
+      await flushRemoteCand(cand);
     }));
   }
 
   listen(dom.remoteVideo, 'loadedmetadata', () => {
     if (pc) pc.getReceivers().forEach(tuneReceiver);
+    updateStats();
   });
 
   // Coordinate mapping accounting for object-fit: contain + pinch zoom/pan
@@ -766,7 +1021,7 @@ export function openZeypier({ auth, db, rtdbPrefix = 'zeypierRooms', turnConfig 
       clearTimeout(lpTimer);
       const pMode = getPointerMode();
       lpTimer = setTimeout(() => {
-        if (!gMoved && !suppressTap && touches.size === 1) {
+        if (!gMoved && !suppressTap && touches.size === 1 && !gamepadMode) {
           if (pMode === 'trackpad') sendReliableInput({ type: 'mouse', button: 'right', action: 'click' });
           else {
             const { x, y } = clientToNorm(gStartX, gStartY);
@@ -774,7 +1029,7 @@ export function openZeypier({ auth, db, rtdbPrefix = 'zeypierRooms', turnConfig 
           }
           gMoved = true; suppressTap = true;
         }
-      }, 430);
+      }, 450);
     } else if (touches.size === 2) {
       clearTimeout(lpTimer);
       suppressTap = true; twoMoved = false; pinching = false;
@@ -794,11 +1049,11 @@ export function openZeypier({ auth, db, rtdbPrefix = 'zeypierRooms', turnConfig 
     if (!unlocked) return;
     if (e.pointerType === 'mouse') {
       if (document.pointerLockElement === dom.videoStage) {
-        sendUnreliableInput({ type: 'move_rel', dx: e.movementX, dy: e.movementY });
+        sendUnreliableInput({ type: 'move_rel', dx: e.movementX * (trackpadSens / 1.6), dy: e.movementY * (trackpadSens / 1.6) });
         return;
       }
       const now = performance.now();
-      if (now - lastMoveSent < 6) return;
+      if (now - lastMoveSent < 5) return;
       lastMoveSent = now;
       const { x, y } = clientToNorm(e.clientX, e.clientY);
       sendUnreliableInput({ type: 'move_abs', x, y });
@@ -813,8 +1068,8 @@ export function openZeypier({ auth, db, rtdbPrefix = 'zeypierRooms', turnConfig 
     const pMode = getPointerMode();
 
     if (touches.size === 1 && !suppressTap) {
-      if (Math.hypot(e.clientX - gStartX, e.clientY - gStartY) > 6) {
-        if (!gMoved && pMode === 'direct') {
+      if (Math.hypot(e.clientX - gStartX, e.clientY - gStartY) > TAP_SLOP_PX) {
+        if (!gMoved && pMode === 'direct' && !gamepadMode) {
           const { x, y } = clientToNorm(gStartX, gStartY);
           sendReliableInput({ type: 'mouse', button: 'left', action: 'down', x, y });
           touchLeftDown = true;
@@ -822,10 +1077,11 @@ export function openZeypier({ auth, db, rtdbPrefix = 'zeypierRooms', turnConfig 
         gMoved = true;
         clearTimeout(lpTimer);
       }
-      if (pMode === 'trackpad') {
+      if (gamepadMode || pMode === 'trackpad') {
         const sp = Math.hypot(dx, dy);
-        const gain = sp > 12 ? 2.4 : sp > 4 ? 1.8 : 1.35;
-        sendUnreliableInput({ type: 'move_rel', dx: dx * gain, dy: dy * gain });
+        const accel = sp > 14 ? 1.55 : sp > 5 ? 1.15 : 0.82;
+        const scale = trackpadSens * accel;
+        sendUnreliableInput({ type: 'move_rel', dx: dx * scale, dy: dy * scale });
       } else if (gMoved) {
         const { x, y } = clientToNorm(e.clientX, e.clientY);
         sendUnreliableInput({ type: 'move_abs', x, y });
@@ -873,6 +1129,12 @@ export function openZeypier({ auth, db, rtdbPrefix = 'zeypierRooms', turnConfig 
     if (!unlocked) return;
     const pMode = getPointerMode();
 
+    if (count === 3) {
+      dom.kbDock.classList.toggle('zp-hidden');
+      dom.kbBtn.classList.toggle('active', !dom.kbDock.classList.contains('zp-hidden'));
+      return;
+    }
+
     if (count === 2 && !twoMoved) {
       if (pMode === 'trackpad') sendReliableInput({ type: 'mouse', button: 'right', action: 'click' });
       else {
@@ -891,9 +1153,9 @@ export function openZeypier({ auth, db, rtdbPrefix = 'zeypierRooms', turnConfig 
         const now = Date.now();
         const action = now - lastTap < 280 ? 'dblclick' : 'click';
         lastTap = now;
-        if (pMode === 'trackpad') sendReliableInput({ type: 'mouse', button: 'left', action });
+        if (gamepadMode || pMode === 'trackpad') sendReliableInput({ type: 'mouse', button: 'left', action });
         else {
-          const { x, y } = clientToNorm(e.clientX, e.clientY);
+          const { x, y } = clientToNorm(gStartX, gStartY);
           sendReliableInput({ type: 'mouse', button: 'left', action, x, y });
         }
       }
@@ -911,6 +1173,49 @@ export function openZeypier({ auth, db, rtdbPrefix = 'zeypierRooms', turnConfig 
     if (dy !== 0 || dx !== 0) sendReliableInput({ type: 'wheel', dx, dy });
   }, { passive: false });
 
+  // Touch Virtual Gamepad Bindings (Hold-safe with pointercancel cleanup)
+  root.querySelectorAll('.zp-gp-key').forEach((btn) => {
+    const code = btn.dataset.code;
+    const key = btn.dataset.key;
+    const down = (e) => {
+      e.preventDefault(); e.stopPropagation();
+      btn.setPointerCapture?.(e.pointerId);
+      btn.classList.add('pressed');
+      sendReliableInput({ type: 'key', action: 'down', code, key });
+    };
+    const up = (e) => {
+      e.preventDefault(); e.stopPropagation();
+      if (!btn.classList.contains('pressed')) return;
+      btn.classList.remove('pressed');
+      sendReliableInput({ type: 'key', action: 'up', code, key });
+    };
+    listen(btn, 'pointerdown', down);
+    listen(btn, 'pointerup', up);
+    listen(btn, 'pointercancel', up);
+  });
+
+  root.querySelectorAll('.zp-gp-mouse').forEach((btn) => {
+    const button = btn.dataset.button || 'left';
+    const down = (e) => {
+      e.preventDefault(); e.stopPropagation();
+      btn.setPointerCapture?.(e.pointerId);
+      btn.classList.add('pressed');
+      sendReliableInput({ type: 'mouse', button, action: 'down' });
+    };
+    const up = (e) => {
+      e.preventDefault(); e.stopPropagation();
+      if (!btn.classList.contains('pressed')) return;
+      btn.classList.remove('pressed');
+      sendReliableInput({ type: 'mouse', button, action: 'up' });
+    };
+    listen(btn, 'pointerdown', down);
+    listen(btn, 'pointerup', up);
+    listen(btn, 'pointercancel', up);
+  });
+
+  listen(dom.gpSlotPrev, 'click', (e) => { e.stopPropagation(); sendReliableInput({ type: 'wheel', dy: 120 }); });
+  listen(dom.gpSlotNext, 'click', (e) => { e.stopPropagation(); sendReliableInput({ type: 'wheel', dy: -120 }); });
+
   // Keyboard + iPad External Keyboard Support
   function mapKey(e, action) {
     let code = e.code || '';
@@ -927,7 +1232,7 @@ export function openZeypier({ auth, db, rtdbPrefix = 'zeypierRooms', turnConfig 
   }
 
   function shouldForwardKey(e) {
-    if (!unlocked || !dom.sheet.classList.contains('zp-hidden')) return false;
+    if (!unlocked || !dom.sheet.classList.contains('zp-hidden') || !dom.disconnectOverlay.classList.contains('zp-hidden')) return false;
     const active = document.activeElement;
     if (active && active !== dom.hwCatcher && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA')) return false;
     return true;
@@ -947,6 +1252,8 @@ export function openZeypier({ auth, db, rtdbPrefix = 'zeypierRooms', turnConfig 
     sendReliableInput(mapKey(e, 'up'));
   });
 
+  listen(window, 'blur', () => { if (unlocked) sendReliableInput({ type: 'release_all' }); });
+
   let catcherComposing = false;
   listen(dom.hwCatcher, 'compositionstart', () => { catcherComposing = true; });
   listen(dom.hwCatcher, 'compositionend', () => {
@@ -963,10 +1270,16 @@ export function openZeypier({ auth, db, rtdbPrefix = 'zeypierRooms', turnConfig 
   });
 
   // UI Bindings
-  listen(dom.exitBtn, 'click', () => destroy());
-  listen(dom.connectBtn, 'click', () => startConnect().catch((err) => { appendLog('System', `接続エラー: ${err.message}`); cleanupConn(); }));
-  listen(dom.cancelPinBtn, 'click', () => cleanupConn());
-  listen(dom.disconnectBtn, 'click', () => cleanupConn());
+  listen(dom.exitBtn, 'click', () => { intentionalClose = true; destroy(); });
+  listen(dom.connectBtn, 'click', () => startConnect().catch((err) => { appendLog('System', `接続エラー: ${err.message}`); cleanupConn({ returnToSetup: true }); }));
+  listen(dom.cancelPinBtn, 'click', () => { intentionalClose = true; cleanupConn({ returnToSetup: true }); });
+  listen(dom.disconnectBtn, 'click', () => { intentionalClose = true; cleanupConn({ returnToSetup: true }); });
+  listen(dom.reconnectBtn, 'click', () => {
+    startConnect().catch((err) => {
+      dom.disconnectReason.textContent = `再接続に失敗しました: ${err.message}`;
+    });
+  });
+  listen(dom.backSetupBtn, 'click', () => { intentionalClose = true; cleanupConn({ returnToSetup: true }); });
 
   listen(dom.pinForm, 'submit', (e) => {
     e.preventDefault();
@@ -975,6 +1288,15 @@ export function openZeypier({ auth, db, rtdbPrefix = 'zeypierRooms', turnConfig 
     sendControl({ type: 'auth', pin });
     dom.pinInput.value = '';
   });
+
+  listen(dom.monBtn, 'click', (e) => {
+    if (monitors.length > 1) {
+      const next = (activeMonitorIndex + 1) % monitors.length;
+      sendControl({ type: 'switch_monitor', monitorIndex: next });
+    }
+    refocusStage(e.currentTarget);
+  });
+  listen(dom.monRefresh, 'click', () => sendControl({ type: 'refresh_monitors' }));
 
   listen(dom.pointerBtn, 'click', (e) => {
     pointerPreference = getPointerMode() === 'trackpad' ? 'direct' : 'trackpad';
@@ -987,6 +1309,13 @@ export function openZeypier({ auth, db, rtdbPrefix = 'zeypierRooms', turnConfig 
     dragLocked = !dragLocked;
     dom.dragBtn.classList.toggle('active', dragLocked);
     sendReliableInput({ type: 'mouse', button: 'left', action: dragLocked ? 'down' : 'up' });
+    refocusStage(e.currentTarget);
+  });
+
+  listen(dom.gamepadBtn, 'click', (e) => {
+    gamepadMode = !gamepadMode;
+    if (!gamepadMode) sendReliableInput({ type: 'release_all' });
+    updateUIState();
     refocusStage(e.currentTarget);
   });
 
@@ -1005,6 +1334,10 @@ export function openZeypier({ auth, db, rtdbPrefix = 'zeypierRooms', turnConfig 
     sendReliableInput({ type: 'mouse', button: 'right', action: 'click' });
     refocusStage(e.currentTarget);
   });
+  listen(dom.mclickBtn, 'click', (e) => {
+    sendReliableInput({ type: 'mouse', button: 'middle', action: 'click' });
+    refocusStage(e.currentTarget);
+  });
   root.querySelectorAll('.zp-qk').forEach((btn) => {
     listen(btn, 'click', (e) => {
       sendReliableInput({
@@ -1013,7 +1346,9 @@ export function openZeypier({ auth, db, rtdbPrefix = 'zeypierRooms', turnConfig 
         code: btn.dataset.code || '',
         key: btn.dataset.key || '',
         ctrl: btn.dataset.ctrl === '1',
-        alt: btn.dataset.alt === '1'
+        alt: btn.dataset.alt === '1',
+        shift: btn.dataset.shift === '1',
+        meta: btn.dataset.meta === '1'
       });
       refocusStage(e.currentTarget);
     });
@@ -1053,8 +1388,20 @@ export function openZeypier({ auth, db, rtdbPrefix = 'zeypierRooms', turnConfig 
     qualityIndex = Number(b.dataset.q) || 0;
     const preset = QUALITY_PRESETS[qualityIndex] || QUALITY_PRESETS[0];
     updateUIState();
-    sendControl({ type: 'stream_config', maxWidth: preset.maxWidth, fps: preset.fps, bitrateMbps: preset.bitrateMbps });
+    sendControl({
+      type: 'stream_config',
+      maxWidth: preset.maxWidth,
+      fps: preset.fps,
+      bitrateMbps: preset.bitrateMbps,
+      monitorIndex: activeMonitorIndex
+    });
     refocusStage(b);
+  });
+
+  listen(dom.sensRange, 'input', (e) => {
+    trackpadSens = Math.min(3.5, Math.max(0.5, Number(e.target.value) || 1.6));
+    localStorage.setItem(TRACKPAD_SENS_KEY, String(trackpadSens));
+    dom.sensVal.textContent = `${trackpadSens.toFixed(1)}x`;
   });
 
   listen(dom.cmdCtrlBtn, 'click', (e) => {
@@ -1084,6 +1431,22 @@ export function openZeypier({ auth, db, rtdbPrefix = 'zeypierRooms', turnConfig 
     refocusStage(e.currentTarget);
   });
 
+  listen(dom.clipPushBtn, 'click', async () => {
+    if (!unlocked) return;
+    let txt = dom.clipPreview.value;
+    if (!txt) {
+      try { txt = await navigator.clipboard.readText(); } catch {}
+    }
+    if (!txt) {
+      appendLog('Clipboard', '送信するテキストが空です。入力欄に貼り付けてください。');
+      return;
+    }
+    sendControl({ type: 'clipboard_set', text: txt });
+  });
+  listen(dom.clipPullBtn, 'click', () => {
+    if (unlocked) sendControl({ type: 'clipboard_get' });
+  });
+
   listen(dom.pingBtn, 'click', () => sendUnreliable({ type: 'ping', ts: Date.now() }));
   listen(dom.kfBtn, 'click', () => sendControl({ type: 'request_keyframe' }));
   listen(dom.relBtn, 'click', () => sendReliableInput({ type: 'release_all' }));
@@ -1100,7 +1463,9 @@ export function openZeypier({ auth, db, rtdbPrefix = 'zeypierRooms', turnConfig 
   function destroy() {
     if (destroyed) return;
     destroyed = true;
-    cleanupConn();
+    intentionalClose = true;
+    clearInterval(presenceTicker);
+    cleanupConn({ returnToSetup: true });
     try { hostUnsub(); } catch {}
     cleanups.forEach((fn) => { try { fn(); } catch {} });
     root.remove();

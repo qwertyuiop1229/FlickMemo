@@ -5,6 +5,7 @@ use std::{
     path::PathBuf,
     process::{Child, Command},
     sync::{Arc, Mutex},
+    time::{Duration, Instant},
 };
 use tauri::{Manager, State};
 
@@ -15,9 +16,14 @@ const FLICKMEMO_DB_URL: &str =
 const FLICKMEMO_PROJECT_ID: &str = "flickmemo-qwe";
 const FLICKMEMO_APP_ID: &str = "1:998795111125:web:8e40535e8f2623283a105c";
 
+struct HostProcess {
+    child: Child,
+    stop_file: PathBuf,
+}
+
 #[derive(Default)]
 pub struct ZeypierHostState {
-    child: Mutex<Option<Child>>,
+    proc_info: Mutex<Option<HostProcess>>,
 }
 
 #[derive(Serialize)]
@@ -86,11 +92,11 @@ fn check_ffmpeg_available(host_exe: Option<&PathBuf>) -> bool {
 }
 
 fn is_child_running(state: &ZeypierHostState) -> bool {
-    let Ok(mut guard) = state.child.lock() else {
+    let Ok(mut guard) = state.proc_info.lock() else {
         return false;
     };
-    if let Some(child) = guard.as_mut() {
-        match child.try_wait() {
+    if let Some(proc_info) = guard.as_mut() {
+        match proc_info.child.try_wait() {
             Ok(Some(_)) | Err(_) => {
                 *guard = None;
                 false
@@ -99,6 +105,42 @@ fn is_child_running(state: &ZeypierHostState) -> bool {
         }
     } else {
         false
+    }
+}
+
+/// Signals `zeypier-host.exe` to exit gracefully so it sets RTDB `online: false`
+/// and drops active WebRTC sessions before terminating.
+pub fn stop_host_sync(state: &ZeypierHostState) {
+    let taken = state
+        .proc_info
+        .lock()
+        .ok()
+        .and_then(|mut guard| guard.take());
+    let Some(mut proc_info) = taken else {
+        return;
+    };
+
+    if matches!(proc_info.child.try_wait(), Ok(None)) {
+        let _ = fs::write(&proc_info.stop_file, b"stop");
+        let deadline = Instant::now() + Duration::from_millis(2500);
+        loop {
+            match proc_info.child.try_wait() {
+                Ok(Some(_)) | Err(_) => break,
+                Ok(None) if Instant::now() >= deadline => {
+                    let _ = proc_info.child.kill();
+                    let _ = proc_info.child.wait();
+                    break;
+                }
+                Ok(None) => std::thread::sleep(Duration::from_millis(50)),
+            }
+        }
+    }
+    let _ = fs::remove_file(&proc_info.stop_file);
+}
+
+pub fn shutdown_host(app: &tauri::AppHandle) {
+    if let Some(state) = app.try_state::<Arc<ZeypierHostState>>() {
+        stop_host_sync(state.inner());
     }
 }
 
@@ -117,11 +159,11 @@ fn zeypier_data_dir() -> Result<PathBuf, String> {
 #[tauri::command]
 pub async fn zeypier_host_status(
     app: tauri::AppHandle,
-    state: State<'_, ZeypierHostState>,
+    state: State<'_, Arc<ZeypierHostState>>,
 ) -> Result<ZeypierHostStatus, String> {
     let host_exe = resolve_host_exe(&app);
     Ok(ZeypierHostStatus {
-        running: is_child_running(&state),
+        running: is_child_running(state.inner()),
         host_available: host_exe.is_some(),
         ffmpeg_available: check_ffmpeg_available(host_exe.as_ref()),
     })
@@ -131,7 +173,7 @@ pub async fn zeypier_host_status(
 pub async fn zeypier_host_start(
     app: tauri::AppHandle,
     shared: State<'_, Arc<Shared>>,
-    state: State<'_, ZeypierHostState>,
+    state: State<'_, Arc<ZeypierHostState>>,
     pin: String,
     turn_json: String,
     tray_only: bool,
@@ -166,6 +208,15 @@ pub async fn zeypier_host_start(
 
     let bridge_dir = zeypier_data_dir()?;
     let bridge_path = bridge_dir.join("flickmemo-bridge.json");
+    let stop_file = bridge_dir.join("stop.signal");
+
+    let host_state = state.inner().clone();
+    let _ = tauri::async_runtime::spawn_blocking(move || {
+        stop_host_sync(&host_state);
+    })
+    .await;
+    let _ = fs::remove_file(&stop_file);
+
     let bridge_payload = serde_json::json!({
         "apiKey": FLICKMEMO_API_KEY,
         "authDomain": FLICKMEMO_AUTH_DOMAIN,
@@ -186,17 +237,10 @@ pub async fn zeypier_host_start(
     )
     .map_err(|e| format!("ブリッジ設定の保存に失敗しました: {e}"))?;
 
-    // Stop previous child if restarting
-    if let Ok(mut guard) = state.child.lock() {
-        if let Some(mut prev) = guard.take() {
-            let _ = prev.kill();
-            let _ = prev.wait();
-        }
-    }
-
     let mut cmd = Command::new(&host_exe);
     cmd.arg("--flickmemo");
     cmd.arg("--bridge").arg(&bridge_path);
+    cmd.arg("--stop-file").arg(&stop_file);
     if tray_only {
         cmd.arg("--tray-only");
     }
@@ -213,22 +257,20 @@ pub async fn zeypier_host_start(
         .spawn()
         .map_err(|e| format!("zeypier-host.exe の起動に失敗しました: {e}"))?;
 
-    if let Ok(mut guard) = state.child.lock() {
-        *guard = Some(child);
+    if let Ok(mut guard) = state.proc_info.lock() {
+        *guard = Some(HostProcess { child, stop_file });
     }
     Ok(())
 }
 
 #[tauri::command]
-pub async fn zeypier_host_stop(state: State<'_, ZeypierHostState>) -> Result<(), String> {
-    let mut guard = state
-        .child
-        .lock()
-        .map_err(|_| "ホスト状態を取得できません")?;
-    if let Some(mut child) = guard.take() {
-        let _ = child.kill();
-        let _ = child.wait();
-    }
+pub async fn zeypier_host_stop(state: State<'_, Arc<ZeypierHostState>>) -> Result<(), String> {
+    let host_state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        stop_host_sync(&host_state);
+    })
+    .await
+    .map_err(|_| "ホスト停止処理に失敗しました".to_string())?;
     Ok(())
 }
 

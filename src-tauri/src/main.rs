@@ -373,6 +373,7 @@ fn set_webview_sleep(window: &WebviewWindow, sleeping: bool) {
     });
 }
 fn quit_after_save(app: &tauri::AppHandle) -> Result<(), String> {
+    zeypier::shutdown_host(app);
     let state = app.state::<Arc<Shared>>();
     if let Some(root) = state.diagnostic_directory.as_ref() {
         let data = serde_json::json!({"pid":std::process::id(),"cycle":20,"stage":"passed","error":null,"readyCount":state.ready_count.load(Ordering::SeqCst),"retainedWebView":true,"quitFromSuspended":true});
@@ -398,6 +399,7 @@ fn request_quit(app: &tauri::AppHandle) {
         set_webview_sleep(&window, false);
         let _ = window.emit("desktop-close-requested", ());
     } else {
+        zeypier::shutdown_host(app);
         app.exit(0);
     }
 }
@@ -665,7 +667,7 @@ fn main() {
             app.manage(Arc::new(Mutex::new(receiver)));
             app.manage(color_picker::start(shared.clone()));
             app.manage(Arc::new(updates::Updates::default()));
-            app.manage(zeypier::ZeypierHostState::default());
+            app.manage(Arc::new(zeypier::ZeypierHostState::default()));
             history_sync::start(shared.clone());
             use tauri::{
                 menu::{Menu, MenuItem},
@@ -749,11 +751,15 @@ fn main() {
             std::process::exit(1);
         }
     };
-    runtime.run(|_, event| {
-        if let tauri::RunEvent::ExitRequested { api, code, .. } = event {
+    runtime.run(|app_handle, event| match event {
+        tauri::RunEvent::ExitRequested { api, code, .. } => {
             if code.is_none() {
                 api.prevent_exit();
             }
         }
+        tauri::RunEvent::Exit => {
+            zeypier::shutdown_host(app_handle);
+        }
+        _ => {}
     });
 }

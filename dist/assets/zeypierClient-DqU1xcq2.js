@@ -1,0 +1,259 @@
+import{_ as e,c as t,f as n,h as r,l as i,m as a,u as o}from"./index.esm-92nQbeP6.js";var s=`zeypier_device_mode`,c=`zeypier_pointer_mode`,l=`zeypier_cmd_to_ctrl`,u=`zeypier_trackpad_sens`,d=`zeypier_turn_config`,ee=28e3,te=13,f=[{urls:`stun:stun.l.google.com:19302`},{urls:`stun:stun1.l.google.com:19302`},{urls:`stun:stun2.l.google.com:19302`},{urls:`stun:stun.cloudflare.com:3478`}],ne=[{label:`標準60`,maxWidth:1920,fps:60,bitrateMbps:8},{label:`ゲーム60`,maxWidth:1920,fps:60,bitrateMbps:16},{label:`1080p120`,maxWidth:1920,fps:120,bitrateMbps:20},{label:`原寸60`,maxWidth:0,fps:60,bitrateMbps:20},{label:`軽量60`,maxWidth:1280,fps:60,bitrateMbps:4}];function p(){try{let e=localStorage.getItem(d);if(!e)return null;let t=JSON.parse(e);if(t&&t.url&&String(t.url).trim())return{url:String(t.url).trim(),username:String(t.username||``).trim(),credential:String(t.credential||``)}}catch{}return null}function re(e){let t=[...f],n=e||p();if(n&&n.url){let e={urls:n.url};n.username&&(e.username=n.username),n.credential&&(e.credential=n.credential),t.push(e)}return t}function ie(){let e=document.createElement(`div`);return e.id=`zeypier-overlay-root`,e.innerHTML=`
+    <section id="zp-setup" class="zp-setup-screen">
+      <header class="zp-setup-header">
+        <div class="zp-brand-lockup">
+          <div class="zp-brand-mark" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="2" y="4" width="20" height="13" rx="3"></rect>
+              <path d="M8 21h8M12 17v4"></path>
+            </svg>
+          </div>
+          <div>
+            <div class="zp-brand-name">Zeypier</div>
+            <div id="zp-account-sub" class="zp-brand-sub">アカウント確認中</div>
+          </div>
+        </div>
+        <div class="zp-header-actions">
+          <span id="zp-host-pill" class="zp-pill-badge">待機中</span>
+          <button id="zp-exit-btn" type="button" class="zp-tonal-btn zp-compact">メモへ戻る</button>
+        </div>
+      </header>
+
+      <div class="zp-setup-center">
+        <section id="zp-connect-card" class="zp-card">
+          <div class="zp-hero-icon" aria-hidden="true">
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M5 12.55a11 11 0 0 1 14.08 0"></path>
+              <path d="M1.42 9a16 16 0 0 1 21.16 0"></path>
+              <path d="M8.53 16.11a6 6 0 0 1 6.95 0"></path>
+              <circle cx="12" cy="20" r="1"></circle>
+            </svg>
+          </div>
+          <h1 class="zp-headline">自宅PCリモート接続</h1>
+          <p id="zp-connect-desc" class="zp-body">FlickMemo と同じ Google アカウントで自宅PCへ P2P 接続します。</p>
+          <div class="zp-surface-box">
+            <span id="zp-host-dot" class="zp-status-dot"></span>
+            <span id="zp-host-status-text">自宅PCの状態を確認中...</span>
+          </div>
+          <div id="zp-net-info" class="zp-mono-box zp-hidden">経路情報: 待機中</div>
+          <button id="zp-connect-btn" type="button" class="zp-filled-btn full" disabled>自宅PCへ P2P 接続</button>
+          <div style="display:flex;justify-content:center;">
+            <button id="zp-setup-tools-btn" type="button" class="zp-text-btn">通信詳細・ログ</button>
+          </div>
+        </section>
+
+        <section id="zp-pin-card" class="zp-card zp-hidden">
+          <div class="zp-hero-icon lock" aria-hidden="true">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="11" width="18" height="11" rx="2"></rect>
+              <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+            </svg>
+          </div>
+          <h2 class="zp-headline">PIN コード入力</h2>
+          <p id="zp-pin-msg" class="zp-body">PC側で設定したPINコードを入力して画面と操作を解除します。</p>
+          <form id="zp-pin-form" style="display:flex;flex-direction:column;gap:10px;">
+            <input id="zp-pin-input" class="zp-input zp-pin-input" type="password" inputmode="numeric" autocomplete="off" placeholder="PINコード" required />
+            <button type="submit" class="zp-filled-btn full">ロック解除</button>
+          </form>
+          <button id="zp-cancel-pin-btn" type="button" class="zp-text-btn">キャンセル</button>
+        </section>
+      </div>
+    </section>
+
+    <section id="zp-viewport" class="zp-viewport zp-hidden">
+      <div id="zp-video-stage" class="zp-video-stage" tabindex="0">
+        <video id="zp-remote-video" autoplay playsinline muted disablePictureInPicture></video>
+        <div id="zp-video-placeholder" class="zp-video-placeholder">映像ストリームを準備中...</div>
+      </div>
+
+      <input id="zp-hw-catcher" class="zp-hw-catcher" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-hidden="true" />
+
+      <div id="zp-conn-banner" class="zp-conn-banner zp-hidden">通信が不安定です（再応答待機中...）</div>
+
+      <nav id="zp-hud-pill" class="zp-hud-pill" aria-label="Zeypier 操作バー">
+        <button id="zp-rtt-btn" type="button" class="zp-hud-chip">
+          <span class="zp-dot-live"></span>
+          <span id="zp-rtt-text">-- ms</span>
+        </button>
+        <button id="zp-mon-btn" type="button" class="zp-hud-btn zp-hidden">画面 1</button>
+        <button id="zp-pointer-btn" type="button" class="zp-hud-btn">
+          <span id="zp-pointer-label">トラックパッド</span>
+        </button>
+        <button id="zp-drag-btn" type="button" class="zp-hud-btn">ドラッグ</button>
+        <button id="zp-gamepad-btn" type="button" class="zp-hud-btn">ゲーム</button>
+        <button id="zp-kb-btn" type="button" class="zp-hud-btn">キーボード</button>
+        <button id="zp-zoom-reset-btn" type="button" class="zp-hud-btn zp-hidden">
+          <span id="zp-zoom-label">1.0x</span>
+        </button>
+        <button id="zp-tools-btn" type="button" class="zp-hud-btn">設定</button>
+        <button id="zp-disconnect-btn" type="button" class="zp-hud-btn danger">切断</button>
+        <button id="zp-collapse-btn" type="button" class="zp-hud-icon-btn" title="最小化" aria-label="最小化">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="18 15 12 9 6 15"></polyline>
+          </svg>
+        </button>
+      </nav>
+
+      <button id="zp-expand-btn" type="button" class="zp-hud-restore zp-hidden">
+        <span class="zp-dot-live"></span>
+        <span id="zp-mini-rtt">Z</span>
+      </button>
+
+      <!-- Optional Virtual Touch Gamepad Layer -->
+      <div id="zp-gamepad-layer" class="zp-gamepad-layer zp-hidden" aria-label="ゲームパッド">
+        <div class="zp-gp-cluster">
+          <div class="zp-gp-row">
+            <button type="button" class="zp-gp-btn zp-gp-key" data-code="Escape" data-key="Escape">Esc</button>
+            <button type="button" class="zp-gp-btn zp-gp-key" data-code="KeyE" data-key="e">E</button>
+            <button type="button" class="zp-gp-btn zp-gp-key" data-code="ShiftLeft" data-key="Shift">Shift</button>
+          </div>
+          <div class="zp-gp-dpad">
+            <div></div>
+            <button type="button" class="zp-gp-btn zp-gp-key" data-code="KeyW" data-key="w">W</button>
+            <div></div>
+            <button type="button" class="zp-gp-btn zp-gp-key" data-code="KeyA" data-key="a">A</button>
+            <button type="button" class="zp-gp-btn zp-gp-key" data-code="KeyS" data-key="s">S</button>
+            <button type="button" class="zp-gp-btn zp-gp-key" data-code="KeyD" data-key="d">D</button>
+          </div>
+        </div>
+        <div class="zp-gp-cluster">
+          <div class="zp-gp-row" style="justify-content:flex-end;">
+            <button type="button" class="zp-gp-btn" id="zp-gp-slot-prev">◀</button>
+            <button type="button" class="zp-gp-btn" id="zp-gp-slot-next">▶</button>
+          </div>
+          <div class="zp-gp-actions">
+            <button type="button" class="zp-gp-btn primary zp-gp-mouse" data-button="left">左 (攻撃)</button>
+            <button type="button" class="zp-gp-btn zp-gp-mouse" data-button="right">右 (使用)</button>
+            <button type="button" class="zp-gp-btn zp-gp-key" data-code="Space" data-key=" " style="grid-column:span 2;">ジャンプ (Space)</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="zp-kb-dock" class="zp-kb-dock zp-hidden">
+        <div class="zp-keys-strip">
+          <button type="button" class="zp-key zp-qk" data-code="Escape" data-key="Escape">Esc</button>
+          <button type="button" class="zp-key zp-qk" data-code="Tab" data-key="Tab">Tab</button>
+          <button type="button" class="zp-key zp-qk" data-code="MetaLeft" data-key="Meta">Win</button>
+          <button type="button" class="zp-key zp-qk" data-code="Enter" data-key="Enter">Enter</button>
+          <button type="button" class="zp-key zp-qk" data-code="Backspace" data-key="Backspace">⌫</button>
+          <button type="button" class="zp-key zp-qk" data-code="KeyC" data-key="c" data-ctrl="1">Ctrl+C</button>
+          <button type="button" class="zp-key zp-qk" data-code="KeyV" data-key="v" data-ctrl="1">Ctrl+V</button>
+          <button type="button" class="zp-key zp-qk" data-code="Tab" data-key="Tab" data-alt="1">Alt+Tab</button>
+          <button type="button" class="zp-key zp-qk" data-code="KeyD" data-key="d" data-meta="1">Win+D</button>
+          <button type="button" class="zp-key zp-qk" data-code="Escape" data-key="Escape" data-ctrl="1" data-shift="1">タスク管理</button>
+          <button type="button" class="zp-key zp-qk" data-code="F4" data-key="F4" data-alt="1">Alt+F4</button>
+          <button type="button" class="zp-key zp-qk" data-code="ArrowLeft" data-key="ArrowLeft">←</button>
+          <button type="button" class="zp-key zp-qk" data-code="ArrowUp" data-key="ArrowUp">↑</button>
+          <button type="button" class="zp-key zp-qk" data-code="ArrowDown" data-key="ArrowDown">↓</button>
+          <button type="button" class="zp-key zp-qk" data-code="ArrowRight" data-key="ArrowRight">→</button>
+          <button type="button" class="zp-key" id="zp-rclick-btn">右クリック</button>
+          <button type="button" class="zp-key" id="zp-mclick-btn">中クリック</button>
+        </div>
+        <form id="zp-ime-form" class="zp-ime-row">
+          <input id="zp-ime-input" class="zp-input zp-ime-field" type="text" placeholder="文字・日本語を入力して送信..." autocomplete="off" />
+          <button type="submit" class="zp-filled-btn zp-compact">送信</button>
+          <button id="zp-kb-close-btn" type="button" class="zp-tonal-btn zp-compact">閉じる</button>
+        </form>
+      </div>
+
+      <!-- Clear Disconnection Overlay -->
+      <div id="zp-disconnect-overlay" class="zp-disconnect-overlay zp-hidden">
+        <div class="zp-card">
+          <div class="zp-hero-icon danger" aria-hidden="true">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="1" y1="1" x2="23" y2="23"></line>
+              <path d="M16.72 11.06A10.94 10.94 0 0 1 19 12.55"></path>
+              <path d="M5 12.55a10.94 10.94 0 0 1 5.17-2.39"></path>
+              <path d="M10.71 5.05A16 16 0 0 1 22.58 9"></path>
+              <path d="M1.42 9a15.91 15.91 0 0 1 4.7-2.88"></path>
+              <path d="M8.53 16.11a6 6 0 0 1 6.95 0"></path>
+              <circle cx="12" cy="20" r="1"></circle>
+            </svg>
+          </div>
+          <h2 class="zp-headline">接続が切断されました</h2>
+          <p id="zp-disconnect-reason" class="zp-body">自宅PCとの通信が途切れました。</p>
+          <div class="zp-disconnect-actions">
+            <button id="zp-reconnect-btn" type="button" class="zp-filled-btn">再接続する</button>
+            <button id="zp-back-setup-btn" type="button" class="zp-tonal-btn">接続画面へ戻る</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <aside id="zp-sheet" class="zp-sheet zp-hidden" aria-label="Zeypier 設定と診断">
+      <div class="zp-sheet-card">
+        <div class="zp-sheet-handle" aria-hidden="true"></div>
+        <div class="zp-sheet-head">
+          <h2>設定・マルチ画面・通信診断</h2>
+          <button id="zp-sheet-close-btn" type="button" class="zp-text-btn zp-compact">閉じる</button>
+        </div>
+
+        <div id="zp-mon-section" class="zp-sheet-section zp-hidden">
+          <div class="zp-sheet-label">表示モニター切替 <button id="zp-mon-refresh" type="button" class="zp-text-btn zp-compact">再検出</button></div>
+          <div id="zp-mon-list" class="zp-row-switches"></div>
+        </div>
+
+        <div class="zp-sheet-section">
+          <div class="zp-sheet-label">操作デバイスUI</div>
+          <div id="zp-dev-seg" class="zp-seg-group">
+            <button type="button" class="zp-seg-btn" data-mode="auto">自動</button>
+            <button type="button" class="zp-seg-btn" data-mode="ios">iPhone</button>
+            <button type="button" class="zp-seg-btn" data-mode="ipad">iPad</button>
+            <button type="button" class="zp-seg-btn" data-mode="desktop">PC</button>
+          </div>
+        </div>
+
+        <div class="zp-sheet-section">
+          <div class="zp-sheet-label">映像品質・フレームレート</div>
+          <div id="zp-q-seg" class="zp-seg-group q5">
+            <button type="button" class="zp-seg-btn" data-q="0">標準60</button>
+            <button type="button" class="zp-seg-btn" data-q="1">ゲーム60</button>
+            <button type="button" class="zp-seg-btn" data-q="2">1080p120</button>
+            <button type="button" class="zp-seg-btn" data-q="3">原寸60</button>
+            <button type="button" class="zp-seg-btn" data-q="4">軽量60</button>
+          </div>
+        </div>
+
+        <div class="zp-sheet-section">
+          <div class="zp-sheet-label">
+            <span>トラックパッド / 視点感度</span>
+            <span id="zp-sens-val">1.6x</span>
+          </div>
+          <div class="zp-range-row">
+            <input id="zp-sens-range" class="zp-range" type="range" min="0.5" max="3.5" step="0.1" value="1.6" />
+          </div>
+        </div>
+
+        <div class="zp-row-switches">
+          <button id="zp-cmd-ctrl-btn" type="button" class="zp-tonal-btn zp-compact">⌘ Cmd → Ctrl: ON</button>
+          <button id="zp-hw-ime-btn" type="button" class="zp-tonal-btn zp-compact">外部KB日本語: OFF</button>
+          <button id="zp-plock-btn" type="button" class="zp-tonal-btn zp-compact">ポインターロック</button>
+          <button id="zp-fs-btn" type="button" class="zp-tonal-btn zp-compact">全画面</button>
+        </div>
+
+        <div class="zp-sheet-section">
+          <div class="zp-sheet-label">PC クリップボード同期</div>
+          <div class="zp-row-switches">
+            <button id="zp-clip-push-btn" type="button" class="zp-tonal-btn zp-compact" disabled>端末からPCへ送る</button>
+            <button id="zp-clip-pull-btn" type="button" class="zp-tonal-btn zp-compact" disabled>PCから取得</button>
+          </div>
+          <input id="zp-clip-preview" class="zp-input" type="text" placeholder="クリップボード取得結果 / 送信テキスト" style="padding:8px 10px;font-size:0.84rem;" />
+        </div>
+
+        <div id="zp-sheet-net" class="zp-mono-box">経路情報: 未接続</div>
+
+        <div class="zp-row-switches">
+          <button id="zp-ping-btn" type="button" class="zp-tonal-btn zp-compact" disabled>Ping 測定</button>
+          <button id="zp-kf-btn" type="button" class="zp-tonal-btn zp-compact" disabled>映像リフレッシュ</button>
+          <button id="zp-rel-btn" type="button" class="zp-tonal-btn zp-compact" disabled>キー押下解除</button>
+        </div>
+
+        <form id="zp-chat-form" class="zp-ime-row">
+          <input id="zp-chat-input" class="zp-input zp-ime-field" type="text" placeholder="PC側ログ端末へメッセージ送信..." disabled />
+          <button id="zp-chat-send" type="submit" class="zp-filled-btn zp-compact" disabled>送信</button>
+        </form>
+
+        <div id="zp-chat-log" class="zp-chat-log" aria-live="polite"></div>
+      </div>
+    </aside>
+  `,e}var m=null;function ae({auth:d,db:f,rtdbPrefix:p=`zeypierRooms`,turnConfig:ae=null,onClose:oe=null}={}){let h=d?.currentUser;if(!h)throw Error(`Zeypier を開くには Google ログインが必要です。`);m&&=(m.destroy(),null);let g=ie();document.body.appendChild(g);let _=e=>g.querySelector(`#${e}`),v={setup:_(`zp-setup`),accountSub:_(`zp-account-sub`),hostPill:_(`zp-host-pill`),exitBtn:_(`zp-exit-btn`),connectCard:_(`zp-connect-card`),hostDot:_(`zp-host-dot`),hostStatusText:_(`zp-host-status-text`),netInfo:_(`zp-net-info`),connectBtn:_(`zp-connect-btn`),setupToolsBtn:_(`zp-setup-tools-btn`),pinCard:_(`zp-pin-card`),pinMsg:_(`zp-pin-msg`),pinForm:_(`zp-pin-form`),pinInput:_(`zp-pin-input`),cancelPinBtn:_(`zp-cancel-pin-btn`),viewport:_(`zp-viewport`),videoStage:_(`zp-video-stage`),remoteVideo:_(`zp-remote-video`),videoPlaceholder:_(`zp-video-placeholder`),hwCatcher:_(`zp-hw-catcher`),connBanner:_(`zp-conn-banner`),hudPill:_(`zp-hud-pill`),rttBtn:_(`zp-rtt-btn`),rttText:_(`zp-rtt-text`),monBtn:_(`zp-mon-btn`),pointerBtn:_(`zp-pointer-btn`),pointerLabel:_(`zp-pointer-label`),dragBtn:_(`zp-drag-btn`),gamepadBtn:_(`zp-gamepad-btn`),gamepadLayer:_(`zp-gamepad-layer`),gpSlotPrev:_(`zp-gp-slot-prev`),gpSlotNext:_(`zp-gp-slot-next`),kbBtn:_(`zp-kb-btn`),zoomResetBtn:_(`zp-zoom-reset-btn`),zoomLabel:_(`zp-zoom-label`),toolsBtn:_(`zp-tools-btn`),disconnectBtn:_(`zp-disconnect-btn`),collapseBtn:_(`zp-collapse-btn`),expandBtn:_(`zp-expand-btn`),miniRtt:_(`zp-mini-rtt`),kbDock:_(`zp-kb-dock`),rclickBtn:_(`zp-rclick-btn`),mclickBtn:_(`zp-mclick-btn`),imeForm:_(`zp-ime-form`),imeInput:_(`zp-ime-input`),kbCloseBtn:_(`zp-kb-close-btn`),disconnectOverlay:_(`zp-disconnect-overlay`),disconnectReason:_(`zp-disconnect-reason`),reconnectBtn:_(`zp-reconnect-btn`),backSetupBtn:_(`zp-back-setup-btn`),sheet:_(`zp-sheet`),sheetCloseBtn:_(`zp-sheet-close-btn`),monSection:_(`zp-mon-section`),monRefresh:_(`zp-mon-refresh`),monList:_(`zp-mon-list`),devSeg:_(`zp-dev-seg`),qSeg:_(`zp-q-seg`),sensRange:_(`zp-sens-range`),sensVal:_(`zp-sens-val`),cmdCtrlBtn:_(`zp-cmd-ctrl-btn`),hwImeBtn:_(`zp-hw-ime-btn`),plockBtn:_(`zp-plock-btn`),fsBtn:_(`zp-fs-btn`),clipPushBtn:_(`zp-clip-push-btn`),clipPullBtn:_(`zp-clip-pull-btn`),clipPreview:_(`zp-clip-preview`),sheetNet:_(`zp-sheet-net`),pingBtn:_(`zp-ping-btn`),kfBtn:_(`zp-kf-btn`),relBtn:_(`zp-rel-btn`),chatForm:_(`zp-chat-form`),chatInput:_(`zp-chat-input`),chatSend:_(`zp-chat-send`),chatLog:_(`zp-chat-log`)};v.accountSub.textContent=h.email||h.uid;let se=null,ce=!1,y=null,b=null,x=null,S=null,C=null,le=[],w=!1,T=!1,ue=null,de=null,fe=0,pe=-1,E=0,me=0,he=0,D=[],O=0,ge=localStorage.getItem(s)||`auto`,k=localStorage.getItem(c)||``,A=localStorage.getItem(l)!==`false`,j=Math.min(3.5,Math.max(.5,Number(localStorage.getItem(u))||1.6)),M=!1,N=!1,P=!1,F=1,I=0,L=0,_e=!1,ve=[],R=(e,t,n,r)=>{e.addEventListener(t,n,r),ve.push(()=>e.removeEventListener(t,n,r))};function z(e,t){let n=document.createElement(`div`);n.className=`zp-log-item`;let r=new Date().toLocaleTimeString(`ja-JP`,{hour12:!1}),i=document.createElement(`span`);i.className=`zp-log-time`,i.textContent=`[${r}]`,n.append(i,document.createTextNode(`${e}: ${t}`)),v.chatLog.appendChild(n),v.chatLog.scrollTop=v.chatLog.scrollHeight}function ye(){if(ge!==`auto`)return ge;let e=navigator.userAgent||``;return/iPad/i.test(e)||navigator.platform===`MacIntel`&&navigator.maxTouchPoints>1?`ipad`:/iPhone|iPod|Android.*Mobile/i.test(e)||navigator.maxTouchPoints>0&&window.innerWidth<680?`ios`:`desktop`}function B(){return k===`trackpad`||k===`direct`?k:ye()===`desktop`?`direct`:`trackpad`}function be(){!Array.isArray(D)||D.length<=1?(v.monBtn.classList.add(`zp-hidden`),v.monSection.classList.add(`zp-hidden`)):(v.monBtn.classList.remove(`zp-hidden`),v.monBtn.textContent=`画面 ${O+1}/${D.length}`,v.monSection.classList.remove(`zp-hidden`),v.monList.innerHTML=``,D.forEach((e,t)=>{let n=document.createElement(`button`);n.type=`button`,n.className=`zp-tonal-btn zp-compact${t===O?` active`:``}`,n.textContent=e.name||`画面 ${t+1}`,n.onclick=()=>{U({type:`switch_monitor`,monitorIndex:t}),H(n)},v.monList.appendChild(n)}))}function V(){v.devSeg.querySelectorAll(`.zp-seg-btn`).forEach(e=>e.classList.toggle(`active`,e.dataset.mode===ge)),v.qSeg.querySelectorAll(`.zp-seg-btn`).forEach(e=>e.classList.toggle(`active`,Number(e.dataset.q)===he));let e=B();v.pointerLabel.textContent=e===`trackpad`?`トラックパッド`:`直接タッチ`,v.pointerBtn.classList.toggle(`active`,e===`trackpad`),v.gamepadBtn.classList.toggle(`active`,N),v.gamepadLayer.classList.toggle(`zp-hidden`,!N||!w),v.sensRange.value=String(j),v.sensVal.textContent=`${j.toFixed(1)}x`,v.cmdCtrlBtn.textContent=`⌘ Cmd → Ctrl: ${A?`ON`:`OFF`}`,v.cmdCtrlBtn.classList.toggle(`active`,A),v.hwImeBtn.textContent=`外部KB日本語: ${P?`ON`:`OFF`}`,v.hwImeBtn.classList.toggle(`active`,P),be()}function H(e){e?.blur?.(),w&&v.disconnectOverlay.classList.contains(`zp-hidden`)&&(P?v.hwCatcher:v.videoStage).focus({preventScroll:!0})}function U(e){b&&b.readyState===`open`&&b.send(JSON.stringify(e))}function xe(e){let t=JSON.stringify(e);x&&x.readyState===`open`?x.send(t):b&&b.readyState===`open`&&b.send(t)}function Se(e){w&&xe(e)}function W(e){w&&U(e)}function Ce(){if(F<=1.01)F=1,I=0,L=0,v.remoteVideo.style.transform=``,v.zoomResetBtn.classList.add(`zp-hidden`);else{let e=v.videoStage.clientWidth*(F-1)/2,t=v.videoStage.clientHeight*(F-1)/2;I=Math.min(e,Math.max(-e,I)),L=Math.min(t,Math.max(-t,L)),v.remoteVideo.style.transform=`translate3d(${I}px, ${L}px, 0) scale(${F})`,v.zoomLabel.textContent=`${F.toFixed(1)}x`,v.zoomResetBtn.classList.remove(`zp-hidden`)}}function we(e){e&&(`playoutDelayHint`in e&&(e.playoutDelayHint=0),`jitterBufferTarget`in e&&(e.jitterBufferTarget=0))}function Te(){let e=se,t=Number(e?.updatedAt||0);ce=!!(e&&e.online===!0&&t>0&&Date.now()-t<ee),ce?(v.hostPill.textContent=`PCオンライン`,v.hostPill.className=`zp-pill-badge ok`,v.hostDot.classList.add(`online`),v.hostStatusText.textContent=`「${e.hostName||`HomePC`}」が接続待機中です`,y||(v.connectBtn.disabled=!1)):(v.hostPill.textContent=`PCオフライン`,v.hostPill.className=`zp-pill-badge warn`,v.hostDot.classList.remove(`online`),v.hostStatusText.textContent=e?.online===!1?`自宅PCの Zeypier ホストは停止しています`:`自宅PCの Zeypier ホストが起動するのを待っています...`,y||(v.connectBtn.disabled=!0))}let Ee=o(a(f,`${p}/${h.uid}/host`),e=>{se=e.val(),Te()},e=>{v.hostPill.textContent=`読取エラー`,v.hostStatusText.textContent=`RTDB エラー: ${e.message}`}),De=setInterval(Te,3e3);function Oe(e){if(_e)return;let t=e||`自宅PCとの接続が切断されました。`;v.connBanner.classList.add(`zp-hidden`),v.remoteVideo.classList.add(`stale`),v.disconnectReason.textContent=t,v.disconnectOverlay.classList.remove(`zp-hidden`),G({returnToSetup:!1})}function ke(){Ae(),fe=Date.now(),pe=-1,E=0,v.connBanner.classList.add(`zp-hidden`),v.remoteVideo.classList.remove(`stale`),v.disconnectOverlay.classList.add(`zp-hidden`),xe({type:`ping`,ts:Date.now()}),ue=setInterval(()=>{xe({type:`ping`,ts:Date.now()})},2e3),de=setInterval(async()=>{if(!y||!w)return;let e=Date.now(),t=e-fe,n=y.iceConnectionState,r=y.connectionState;if(r===`failed`||r===`closed`||n===`failed`||n===`closed`){Oe(`WebRTC の通信経路が終了しました。`);return}let i=r===`disconnected`||n===`disconnected`||t>4500;if(v.connBanner.classList.toggle(`zp-hidden`,!i),i&&(v.connBanner.textContent=`通信が不安定です（無応答 ${Math.round(t/1e3)}秒）`),t>1e4)Oe(`PC側からの応答が10秒以上途絶えたため切断しました。`);else try{v.remoteVideo.paused&&v.remoteVideo.srcObject&&v.remoteVideo.play().catch(()=>{});let t=await y.getStats(),n=-1;t.forEach(e=>{e.type===`inbound-rtp`&&e.kind===`video`&&typeof e.framesDecoded==`number`&&(n=e.framesDecoded)}),n>=0&&(n===pe?(E++,E>=2&&e-me>4e3&&(me=e,E>=4?(z(`System`,`映像停止を検知したためストリーム再同期を要求しました。`),U({type:`restart_stream`}),E=0):U({type:`request_keyframe`}))):(pe=n,E=0))}catch{}},1500)}function Ae(){ue&&=(clearInterval(ue),null),de&&=(clearInterval(de),null)}async function je(){if(y)try{let e=await y.getStats(),t=null,n=new Map;if(e.forEach(e=>{(e.type===`local-candidate`||e.type===`remote-candidate`)&&n.set(e.id,e),e.type===`candidate-pair`&&(e.selected||e.nominated)&&e.state===`succeeded`&&(t=e)}),t){let e=n.get(t.localCandidateId),r=n.get(t.remoteCandidateId),i=e?.address||e?.ip||`?`,a=r?.address||r?.ip||`?`,o=i.includes(`:`)||a.includes(`:`),s=(e?.protocol||`udp`).toUpperCase(),c=v.remoteVideo.videoWidth,l=v.remoteVideo.videoHeight,u=c&&l?` | ${c}x${l}`:``,d=`${o?`IPv6`:`IPv4`} ${s} | Local(${e?.candidateType||`?`}) ${i}:${e?.port||`?`} <-> Remote(${r?.candidateType||`?`}) ${a}:${r?.port||`?`}${u}`;v.netInfo.textContent=d,v.sheetNet.textContent=d}}catch{}}function G({returnToSetup:e=!0}={}){if(Ae(),le.forEach(e=>{try{e()}catch{}}),le=[],document.pointerLockElement===v.videoStage&&document.exitPointerLock?.(),x){try{x.close()}catch{}x=null}if(b){try{b.close()}catch{}b=null}if(y){try{y.close()}catch{}y=null}C&&=(r(C).catch(()=>{}),null),w=!1,M=!1,N=!1,F=1,I=0,L=0,Ce(),v.dragBtn.classList.remove(`active`),v.gamepadBtn.classList.remove(`active`),v.gamepadLayer.classList.add(`zp-hidden`),v.connBanner.classList.add(`zp-hidden`),v.kbDock.classList.add(`zp-hidden`),v.kbBtn.classList.remove(`active`),v.hudPill.classList.remove(`zp-hidden`),v.expandBtn.classList.add(`zp-hidden`),v.pingBtn.disabled=!0,v.kfBtn.disabled=!0,v.relBtn.disabled=!0,v.clipPushBtn.disabled=!0,v.clipPullBtn.disabled=!0,v.chatInput.disabled=!0,v.chatSend.disabled=!0,v.rttText.textContent=`-- ms`,e&&(v.disconnectOverlay.classList.add(`zp-hidden`),v.remoteVideo.classList.remove(`stale`),v.remoteVideo.srcObject=null,v.videoPlaceholder.classList.remove(`zp-hidden`),v.viewport.classList.add(`zp-hidden`),v.setup.classList.remove(`zp-hidden`),v.connectCard.classList.remove(`zp-hidden`),v.pinCard.classList.add(`zp-hidden`),v.connectBtn.textContent=`自宅PCへ P2P 接続`,Te())}async function Me(){y&&G({returnToSetup:!1}),T=!1,w=!1,v.disconnectOverlay.classList.add(`zp-hidden`),v.remoteVideo.classList.remove(`stale`),v.connectBtn.disabled=!0,v.connectBtn.textContent=`接続中...`,v.netInfo.classList.remove(`zp-hidden`),v.netInfo.textContent=`経路情報: SDP / ICE Candidate 交換中...`,v.chatLog.innerHTML=``,S=crypto.randomUUID?crypto.randomUUID():`${Date.now()}-${Math.random().toString(16).slice(2)}`,C=a(f,`${p}/${h.uid}/sessions/${S}`),await i(C).remove(),y=new RTCPeerConnection({iceServers:re(ae)}),y.addTransceiver(`video`,{direction:`recvonly`}),y.ontrack=e=>{if(e.track.kind===`video`){we(e.receiver);let[t]=e.streams;v.remoteVideo.srcObject=t||new MediaStream([e.track]),v.remoteVideo.play().catch(()=>{}),v.videoPlaceholder.classList.add(`zp-hidden`),z(`System`,`低遅延 H.264 映像トラックを受信しました。`)}};let r=(e,t)=>{t?(e.onopen=()=>{v.connectCard.classList.add(`zp-hidden`),v.pinCard.classList.remove(`zp-hidden`),v.pinMsg.textContent=`PC側で設定したPINコードを入力して解除してください。`,v.pinMsg.style.color=``,v.pinInput.focus(),z(`System`,`制御チャネルが開通しました（PIN認証待ち）。`)},e.onclose=()=>{z(`System`,`制御チャネルが閉じられました。`),!T&&w?Oe(`PC側の待機ホストが終了したか、通信が切断されました。`):G({returnToSetup:!0})}):e.onopen=()=>z(`System`,`超低遅延入力/Pingチャネルが開通しました。`),e.onmessage=e=>{let t;try{t=JSON.parse(e.data)}catch{return}switch(t.type){case`auth_result`:t.ok?(w=!0,D=Array.isArray(t.monitors)?t.monitors:[],O=Number(t.monitorIndex)||0,v.setup.classList.add(`zp-hidden`),v.pinCard.classList.add(`zp-hidden`),v.viewport.classList.remove(`zp-hidden`),v.chatInput.disabled=!1,v.chatSend.disabled=!1,v.kfBtn.disabled=!1,v.relBtn.disabled=!1,v.clipPushBtn.disabled=!1,v.clipPullBtn.disabled=!1,v.pingBtn.disabled=!1,V(),ke(),je(),v.videoStage.focus({preventScroll:!0}),z(`System`,`PIN認証成功（エンコーダ: ${t.encoder||`auto`} / 画面数: ${D.length||1}）`),setTimeout(()=>{w&&v.remoteVideo.videoWidth===0&&U({type:`request_keyframe`})},1600)):(v.pinMsg.textContent=t.message||`PINコードが正しくありません。`,v.pinMsg.style.color=`var(--m3-danger, #f28b82)`);break;case`monitor_changed`:case`monitors`:D=Array.isArray(t.monitors)?t.monitors:D,O=Number(t.monitorIndex)||0,V(),z(`System`,`操作モニターを「${D[O]?.name||`画面 ${O+1}`}」へ設定しました。`);break;case`clipboard_data`:v.clipPreview.value=t.text||``,navigator.clipboard?.writeText?.(t.text||``).catch(()=>{}),z(`Clipboard`,`PCクリップボードを取得しました。`);break;case`clipboard_ack`:z(`Clipboard`,`PCクリップボードへ送信しました。`);break;case`chat`:z(`PC`,t.text||``);break;case`pong`:if(fe=Date.now(),typeof t.ts==`number`){let e=Math.max(0,Date.now()-t.ts);v.rttText.textContent=`${e} ms`,v.miniRtt.textContent=`${e}ms`,v.rttBtn.classList.toggle(`warn`,e>=80),v.sheet.classList.contains(`zp-hidden`)||z(`Ping`,`往復遅延 (RTT): ${e} ms`)}break;case`error`:z(`PC Error`,t.message||`エラー`)}}};b=y.createDataChannel(`control`,{ordered:!0}),r(b,!0),x=y.createDataChannel(`input`,{ordered:!1,maxRetransmits:0}),r(x,!1);let s=!1,c=[];y.onicecandidate=async t=>{if(!t.candidate||!C)return;let r=t.candidate.toJSON();s?await e(n(a(f,`${p}/${h.uid}/sessions/${S}/clientCandidates`)),r):c.push(r)},y.onconnectionstatechange=()=>{if(!y)return;let e=y.connectionState;e===`connected`?(v.pingBtn.disabled=!1,v.connBanner.classList.add(`zp-hidden`),je()):e===`disconnected`?(v.connBanner.classList.remove(`zp-hidden`),v.connBanner.textContent=`通信が一時停止しました（復帰待機中...）`):(e===`failed`||e===`closed`)&&(z(`System`,`WebRTC 状態: ${e}`),!T&&w?Oe(`P2P 通信が切断されました（経路喪失）。`):G({returnToSetup:!0}))};let l=await y.createOffer();await y.setLocalDescription(l),await e(a(f,`${p}/${h.uid}/sessions/${S}/offer`),{type:l.type,sdp:l.sdp,createdAt:Date.now()}),s=!0;for(let t of c){if(!C)break;await e(n(a(f,`${p}/${h.uid}/sessions/${S}/clientCandidates`)),t)}c.length=0;let u=!1,d=[],ee=async e=>{if(e&&y)try{await y.addIceCandidate(new RTCIceCandidate(e))}catch{}};le.push(o(a(f,`${p}/${h.uid}/sessions/${S}/answer`),async e=>{let t=e.val();if(t&&t.sdp&&!u&&y){await y.setRemoteDescription(new RTCSessionDescription({type:t.type||`answer`,sdp:t.sdp})),u=!0;for(let e of d)await ee(e);d.length=0}})),le.push(t(a(f,`${p}/${h.uid}/sessions/${S}/hostCandidates`),async e=>{let t=e.val();t&&y&&(u?await ee(t):d.push(t))}))}R(v.remoteVideo,`loadedmetadata`,()=>{y&&y.getReceivers().forEach(we),je()});function K(e,t){let n=v.videoStage.getBoundingClientRect(),r=v.remoteVideo.videoWidth||n.width,i=v.remoteVideo.videoHeight||n.height,a=Math.min(n.width/r,n.height/i),o=r*a*F,s=i*a*F,c=n.left+n.width/2+I-o/2,l=n.top+n.height/2+L-s/2;return{x:Math.min(1,Math.max(0,(e-c)/o)),y:Math.min(1,Math.max(0,(t-l)/s))}}let Ne=e=>e===2?`right`:e===1?`middle`:`left`,Pe=0,q=new Map,J=null,Fe=0,Ie=0,Le=0,Y=!1,Re=!1,X=!1,Z=0,ze=1,Be=0,Ve=0,Q=!1,$=!1;R(v.videoStage,`contextmenu`,e=>e.preventDefault()),R(v.videoStage,`pointerdown`,e=>{if(w){if((P?v.hwCatcher:v.videoStage).focus({preventScroll:!0}),e.pointerType===`mouse`){let t=Ne(e.button);if(document.pointerLockElement===v.videoStage)W({type:`mouse`,button:t,action:`down`});else{let{x:n,y:r}=K(e.clientX,e.clientY);W({type:`mouse`,button:t,action:`down`,x:n,y:r})}}else if(q.set(e.pointerId,{x:e.clientX,y:e.clientY}),v.videoStage.setPointerCapture?.(e.pointerId),q.size===1){Ie=e.clientX,Le=e.clientY,Y=!1,Re=!1,X=!1,$=!1,clearTimeout(J);let t=B();J=setTimeout(()=>{if(!Y&&!X&&q.size===1&&!N){if(t===`trackpad`)W({type:`mouse`,button:`right`,action:`click`});else{let{x:e,y:t}=K(Ie,Le);W({type:`mouse`,button:`right`,action:`click`,x:e,y:t})}Y=!0,X=!0}},450)}else if(q.size===2){clearTimeout(J),X=!0,Q=!1,$=!1,Re&&=(W({type:`mouse`,button:`left`,action:`up`}),!1);let e=[...q.values()];Z=Math.hypot(e[1].x-e[0].x,e[1].y-e[0].y),ze=F,Be=(e[0].x+e[1].x)/2,Ve=(e[0].y+e[1].y)/2}}}),R(v.videoStage,`pointermove`,e=>{if(!w)return;if(e.pointerType===`mouse`){if(document.pointerLockElement===v.videoStage){Se({type:`move_rel`,dx:e.movementX*(j/1.6),dy:e.movementY*(j/1.6)});return}let t=performance.now();if(t-Pe<5)return;Pe=t;let{x:n,y:r}=K(e.clientX,e.clientY);Se({type:`move_abs`,x:n,y:r});return}let t=q.get(e.pointerId);if(!t)return;let n=e.clientX-t.x,r=e.clientY-t.y;q.set(e.pointerId,{x:e.clientX,y:e.clientY});let i=B();if(q.size===1&&!X){if(Math.hypot(e.clientX-Ie,e.clientY-Le)>te){if(!Y&&i===`direct`&&!N){let{x:e,y:t}=K(Ie,Le);W({type:`mouse`,button:`left`,action:`down`,x:e,y:t}),Re=!0}Y=!0,clearTimeout(J)}if(N||i===`trackpad`){let e=Math.hypot(n,r),t=j*(e>14?1.55:e>5?1.15:.82);Se({type:`move_rel`,dx:n*t,dy:r*t})}else if(Y){let{x:t,y:n}=K(e.clientX,e.clientY);Se({type:`move_abs`,x:t,y:n})}}else if(q.size===2){let e=[...q.values()],t=Math.hypot(e[1].x-e[0].x,e[1].y-e[0].y),n=(e[0].x+e[1].x)/2,r=(e[0].y+e[1].y)/2,i=n-Be,a=r-Ve;Be=n,Ve=r,!$&&Z>0&&Math.abs(t-Z)>18&&($=!0,Q=!0),$&&Z>0?(F=Math.min(3.5,Math.max(1,t/Z*ze)),I+=i,L+=a,Ce()):F>1.05&&(Math.abs(i)>2||Math.abs(a)>2)?(Q=!0,I+=i,L+=a,Ce()):Math.abs(a)>2&&(Q=!0,W({type:`wheel`,dy:Math.round(a*3.5)}))}});let He=e=>{if(e.pointerType===`mouse`){if(!w)return;let t=Ne(e.button);if(document.pointerLockElement===v.videoStage)W({type:`mouse`,button:t,action:`up`});else{let{x:n,y:r}=K(e.clientX,e.clientY);W({type:`mouse`,button:t,action:`up`,x:n,y:r})}return}clearTimeout(J);let t=q.size;if(q.delete(e.pointerId),!w)return;let n=B();if(t===3)v.kbDock.classList.toggle(`zp-hidden`),v.kbBtn.classList.toggle(`active`,!v.kbDock.classList.contains(`zp-hidden`));else if(t===2&&!Q){if(n===`trackpad`)W({type:`mouse`,button:`right`,action:`click`});else{let{x:t,y:n}=K(e.clientX,e.clientY);W({type:`mouse`,button:`right`,action:`click`,x:t,y:n})}Q=!0}else if(t===1){if(Re){let{x:t,y:n}=K(e.clientX,e.clientY);W({type:`mouse`,button:`left`,action:`up`,x:t,y:n}),Re=!1}else if(!Y&&!X){let e=Date.now(),t=e-Fe<280?`dblclick`:`click`;if(Fe=e,N||n===`trackpad`)W({type:`mouse`,button:`left`,action:t});else{let{x:e,y:n}=K(Ie,Le);W({type:`mouse`,button:`left`,action:t,x:e,y:n})}}X=!1,$=!1}};R(v.videoStage,`pointerup`,He),R(v.videoStage,`pointercancel`,He),R(v.videoStage,`wheel`,e=>{if(!w)return;e.preventDefault();let t=e.deltaY>0?-120:e.deltaY<0?120:0,n=e.deltaX>0?120:e.deltaX<0?-120:0;(t!==0||n!==0)&&W({type:`wheel`,dx:n,dy:t})},{passive:!1}),g.querySelectorAll(`.zp-gp-key`).forEach(e=>{let t=e.dataset.code,n=e.dataset.key,r=r=>{r.preventDefault(),r.stopPropagation(),e.setPointerCapture?.(r.pointerId),e.classList.add(`pressed`),W({type:`key`,action:`down`,code:t,key:n})},i=r=>{r.preventDefault(),r.stopPropagation(),e.classList.contains(`pressed`)&&(e.classList.remove(`pressed`),W({type:`key`,action:`up`,code:t,key:n}))};R(e,`pointerdown`,r),R(e,`pointerup`,i),R(e,`pointercancel`,i)}),g.querySelectorAll(`.zp-gp-mouse`).forEach(e=>{let t=e.dataset.button||`left`,n=n=>{n.preventDefault(),n.stopPropagation(),e.setPointerCapture?.(n.pointerId),e.classList.add(`pressed`),W({type:`mouse`,button:t,action:`down`})},r=n=>{n.preventDefault(),n.stopPropagation(),e.classList.contains(`pressed`)&&(e.classList.remove(`pressed`),W({type:`mouse`,button:t,action:`up`}))};R(e,`pointerdown`,n),R(e,`pointerup`,r),R(e,`pointercancel`,r)}),R(v.gpSlotPrev,`click`,e=>{e.stopPropagation(),W({type:`wheel`,dy:120})}),R(v.gpSlotNext,`click`,e=>{e.stopPropagation(),W({type:`wheel`,dy:-120})});function Ue(e,t){let n=e.code||``,r=e.key||``,i=!!e.ctrlKey,a=!!e.metaKey;return A&&(a&&=(i=!0,!1),(r===`Meta`||n===`MetaLeft`||n===`MetaRight`)&&(n=`ControlLeft`,r=`Control`)),{type:`key`,action:t,key:r,code:n,ctrl:i,alt:!!e.altKey,shift:!!e.shiftKey,meta:a}}function We(e){if(!w||!v.sheet.classList.contains(`zp-hidden`)||!v.disconnectOverlay.classList.contains(`zp-hidden`))return!1;let t=document.activeElement;return!t||t===v.hwCatcher||t.tagName!==`INPUT`&&t.tagName!==`TEXTAREA`}R(window,`keydown`,e=>{We(e)&&(e.isComposing||e.key===`Process`||(e.preventDefault(),W(Ue(e,`down`))))}),R(window,`keyup`,e=>{We(e)&&(e.isComposing||e.key===`Process`||(e.preventDefault(),W(Ue(e,`up`))))}),R(window,`blur`,()=>{w&&W({type:`release_all`})});let Ge=!1;R(v.hwCatcher,`compositionstart`,()=>{Ge=!0}),R(v.hwCatcher,`compositionend`,()=>{Ge=!1;let e=v.hwCatcher.value;v.hwCatcher.value=``,e&&w&&W({type:`text`,text:e})}),R(v.hwCatcher,`input`,()=>{if(Ge)return;let e=v.hwCatcher.value;v.hwCatcher.value=``,e&&w&&W({type:`text`,text:e})}),R(v.exitBtn,`click`,()=>{T=!0,qe()}),R(v.connectBtn,`click`,()=>Me().catch(e=>{z(`System`,`接続エラー: ${e.message}`),G({returnToSetup:!0})})),R(v.cancelPinBtn,`click`,()=>{T=!0,G({returnToSetup:!0})}),R(v.disconnectBtn,`click`,()=>{T=!0,G({returnToSetup:!0})}),R(v.reconnectBtn,`click`,()=>{Me().catch(e=>{v.disconnectReason.textContent=`再接続に失敗しました: ${e.message}`})}),R(v.backSetupBtn,`click`,()=>{T=!0,G({returnToSetup:!0})}),R(v.pinForm,`submit`,e=>{e.preventDefault();let t=v.pinInput.value;t&&(U({type:`auth`,pin:t}),v.pinInput.value=``)}),R(v.monBtn,`click`,e=>{D.length>1&&U({type:`switch_monitor`,monitorIndex:(O+1)%D.length}),H(e.currentTarget)}),R(v.monRefresh,`click`,()=>U({type:`refresh_monitors`})),R(v.pointerBtn,`click`,e=>{k=B()===`trackpad`?`direct`:`trackpad`,localStorage.setItem(c,k),V(),H(e.currentTarget)}),R(v.dragBtn,`click`,e=>{M=!M,v.dragBtn.classList.toggle(`active`,M),W({type:`mouse`,button:`left`,action:M?`down`:`up`}),H(e.currentTarget)}),R(v.gamepadBtn,`click`,e=>{N=!N,N||W({type:`release_all`}),V(),H(e.currentTarget)}),R(v.kbBtn,`click`,e=>{let t=v.kbDock.classList.toggle(`zp-hidden`)===!1;v.kbBtn.classList.toggle(`active`,t),t?v.imeInput.focus():H(e.currentTarget)}),R(v.kbCloseBtn,`click`,e=>{v.kbDock.classList.add(`zp-hidden`),v.kbBtn.classList.remove(`active`),H(e.currentTarget)}),R(v.rclickBtn,`click`,e=>{W({type:`mouse`,button:`right`,action:`click`}),H(e.currentTarget)}),R(v.mclickBtn,`click`,e=>{W({type:`mouse`,button:`middle`,action:`click`}),H(e.currentTarget)}),g.querySelectorAll(`.zp-qk`).forEach(e=>{R(e,`click`,t=>{W({type:`key`,action:`press`,code:e.dataset.code||``,key:e.dataset.key||``,ctrl:e.dataset.ctrl===`1`,alt:e.dataset.alt===`1`,shift:e.dataset.shift===`1`,meta:e.dataset.meta===`1`}),H(t.currentTarget)})}),R(v.imeForm,`submit`,e=>{e.preventDefault();let t=v.imeInput.value;t&&(W({type:`text`,text:t}),v.imeInput.value=``)}),R(v.zoomResetBtn,`click`,e=>{F=1,I=0,L=0,Ce(),H(e.currentTarget)}),R(v.collapseBtn,`click`,e=>{v.hudPill.classList.add(`zp-hidden`),v.expandBtn.classList.remove(`zp-hidden`),H(e.currentTarget)}),R(v.expandBtn,`click`,e=>{v.hudPill.classList.remove(`zp-hidden`),v.expandBtn.classList.add(`zp-hidden`),H(e.currentTarget)});let Ke=()=>{V(),v.sheet.classList.remove(`zp-hidden`)};R(v.toolsBtn,`click`,Ke),R(v.rttBtn,`click`,Ke),R(v.setupToolsBtn,`click`,Ke),R(v.sheetCloseBtn,`click`,e=>{v.sheet.classList.add(`zp-hidden`),H(e.currentTarget)}),R(v.sheet,`click`,e=>{e.target===v.sheet&&(v.sheet.classList.add(`zp-hidden`),H(null))}),R(v.devSeg,`click`,e=>{let t=e.target.closest(`.zp-seg-btn`);t&&(ge=t.dataset.mode||`auto`,localStorage.setItem(s,ge),V(),H(t))}),R(v.qSeg,`click`,e=>{let t=e.target.closest(`.zp-seg-btn`);if(!t)return;he=Number(t.dataset.q)||0;let n=ne[he]||ne[0];V(),U({type:`stream_config`,maxWidth:n.maxWidth,fps:n.fps,bitrateMbps:n.bitrateMbps,monitorIndex:O}),H(t)}),R(v.sensRange,`input`,e=>{j=Math.min(3.5,Math.max(.5,Number(e.target.value)||1.6)),localStorage.setItem(u,String(j)),v.sensVal.textContent=`${j.toFixed(1)}x`}),R(v.cmdCtrlBtn,`click`,e=>{A=!A,localStorage.setItem(l,String(A)),V(),H(e.currentTarget)}),R(v.hwImeBtn,`click`,e=>{P=!P,V(),v.sheet.classList.add(`zp-hidden`),H(e.currentTarget)}),R(v.plockBtn,`click`,e=>{v.sheet.classList.add(`zp-hidden`),document.pointerLockElement===v.videoStage?document.exitPointerLock?.():v.videoStage.requestPointerLock?.(),e.currentTarget.blur()}),R(v.fsBtn,`click`,e=>{document.fullscreenElement?document.exitFullscreen?.():g.requestFullscreen?.().catch(()=>{}),H(e.currentTarget)}),R(v.clipPushBtn,`click`,async()=>{if(!w)return;let e=v.clipPreview.value;if(!e)try{e=await navigator.clipboard.readText()}catch{}e?U({type:`clipboard_set`,text:e}):z(`Clipboard`,`送信するテキストが空です。入力欄に貼り付けてください。`)}),R(v.clipPullBtn,`click`,()=>{w&&U({type:`clipboard_get`})}),R(v.pingBtn,`click`,()=>xe({type:`ping`,ts:Date.now()})),R(v.kfBtn,`click`,()=>U({type:`request_keyframe`})),R(v.relBtn,`click`,()=>W({type:`release_all`})),R(v.chatForm,`submit`,e=>{if(e.preventDefault(),!w)return;let t=v.chatInput.value.trim();t&&(U({type:`chat`,text:t}),z(`You`,t),v.chatInput.value=``)});function qe(){if(!_e){_e=!0,T=!0,clearInterval(De),G({returnToSetup:!0});try{Ee()}catch{}ve.forEach(e=>{try{e()}catch{}}),g.remove(),m===Je&&(m=null),typeof oe==`function`&&oe()}}let Je={destroy:qe};return m=Je,V(),Je}export{ae as openZeypier};

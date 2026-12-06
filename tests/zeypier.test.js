@@ -30,3 +30,15 @@ test('FlickMemo database.rules.json isolates zeypierRooms per uid without alteri
     assert.equal(rules.rules.zeypierRooms?.$uid?.['.read'], 'auth != null && auth.uid === $uid');
     assert.equal(rules.rules.zeypierRooms?.$uid?.['.write'], 'auth != null && auth.uid === $uid');
 });
+
+test('Zeypier overlay follows FlickMemo theme tokens and includes multi-monitor, disconnect, gamepad, and ICE buffering', async () => {
+    const css = await fs.readFile(new URL('zeypier/zeypier.css', root), 'utf8');
+    const js = await fs.readFile(new URL('zeypier/zeypierClient.js', root), 'utf8');
+
+    assert.equal(css.includes('#0842a0'), false, 'zeypier.css must not fall back to unrelated blue accent');
+    assert.ok(css.includes('var(--m3-primary'), 'zeypier.css must use FlickMemo primary token');
+    for (const id of ['zp-mon-btn', 'zp-disconnect-overlay', 'zp-conn-banner', 'zp-gamepad-layer', 'zp-clip-push-btn', 'zp-sens-range']) {
+        assert.ok(js.includes(id), `zeypierClient.js must include ${id}`);
+    }
+    assert.ok(js.includes('pendingRemoteCands'), 'zeypierClient.js must buffer remote ICE candidates until remoteDescription is set');
+});

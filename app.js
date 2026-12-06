@@ -50,7 +50,7 @@ function loadPrism() {
 import { FileTransferManager } from './fileTransfer.js';
 
 // ★ アプリ内に直接埋め込まれたバージョン定数（bump.jsでデプロイ時に自動書き換え）
-const APP_VERSION = "1.3.127";
+const APP_VERSION = "1.3.128";
 
 // ⚠️ ご自身のキーを入れてください
 const firebaseConfig = {
@@ -3003,8 +3003,9 @@ async function refreshZeypierSettingsUI() {
         const ffHint = document.getElementById('zeypier-ffmpeg-hint');
         if (badge) {
             badge.textContent = st.running ? 'トレイ待機中' : '停止中';
-            badge.style.background = st.running ? 'rgba(52, 168, 83, 0.2)' : '';
-            badge.style.color = st.running ? '#81c995' : '';
+            badge.style.background = st.running ? 'color-mix(in srgb, var(--m3-primary) 18%, transparent)' : '';
+            badge.style.color = st.running ? 'var(--m3-primary)' : '';
+            badge.style.border = st.running ? '1px solid var(--m3-primary)' : '';
         }
         if (btnStart) btnStart.innerHTML = st.running
             ? '<span class="material-symbols-outlined" style="font-size:16px;">refresh</span> 再起動'
