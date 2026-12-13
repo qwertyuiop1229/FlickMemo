@@ -50,7 +50,7 @@ function loadPrism() {
 import { FileTransferManager } from './fileTransfer.js';
 
 // ★ アプリ内に直接埋め込まれたバージョン定数（bump.jsでデプロイ時に自動書き換え）
-const APP_VERSION = "1.3.129";
+const APP_VERSION = "1.3.130";
 
 // ⚠️ ご自身のキーを入れてください
 const firebaseConfig = {
@@ -2994,8 +2994,10 @@ function updateZeypierHostControls() {
     const btnCancel = document.getElementById('btn-zeypier-start-cancel');
     const pinDesc = document.getElementById('zeypier-pin-step-desc');
     const ffHint = document.getElementById('zeypier-ffmpeg-hint');
+    const virtualDisplayStatus = document.getElementById('zeypier-virtual-display-status');
+    const forwardPorts = document.getElementById('zeypier-forward-ports');
 
-    const { running, hostAvailable, ffmpegAvailable, pinConfigured } = zeypierLastStatus;
+    const { running, hostAvailable, ffmpegAvailable, pinConfigured, virtualDisplayActive } = zeypierLastStatus;
     if (running) zeypierPinStepOpen = false;
 
     if (badge) {
@@ -3022,10 +3024,19 @@ function updateZeypierHostControls() {
             : '<span class="material-symbols-outlined" style="font-size:16px;">check</span> 決定して開始';
     }
     if (btnCancel) btnCancel.disabled = zeypierHostBusy;
+    if (forwardPorts) forwardPorts.disabled = running || zeypierHostBusy;
     if (pinDesc) {
         pinDesc.textContent = pinConfigured
-            ? '前回のパスワードをそのまま使って開始するか、新しい 4 桁以上のパスワードへ変更して開始できます。'
-            : '初回起動のため、スマホから接続するときに入力する 4 桁以上のパスワードを決めてください。';
+            ? '前回のパスワードを使うか、新しい 8 文字以上のパスワードを設定してください。'
+            : 'スマホから接続するときに入力する 8 文字以上のパスワードを決めてください。';
+    }
+
+    if (virtualDisplayStatus) {
+        const displayMessages = {
+            true: 'Windows で有効な仮想ディスプレイを検出しました。',
+            false: 'Windows の有効な仮想ディスプレイが検出されませんでした。',
+        };
+        virtualDisplayStatus.textContent = displayMessages[virtualDisplayActive] ?? '仮想ディスプレイの状態を取得できません。';
     }
 
     if (ffHint) {
@@ -3076,6 +3087,7 @@ async function launchZeypierHost(pinValue) {
         return;
     }
     const turn = readSavedTurnConfig();
+    const forwardPorts = document.getElementById('zeypier-forward-ports');
     const turnJson = turn ? JSON.stringify([{
         urls: [turn.url],
         username: turn.username || '',
@@ -3086,7 +3098,8 @@ async function launchZeypierHost(pinValue) {
     updateZeypierHostControls();
     try {
         const { desktop } = await desktopReady;
-        await desktop.zeypierStart({ pin: pinValue, turnJson, trayOnly: false });
+        await desktop.zeypierStart({ pin: pinValue, turnJson, trayOnly: false, forwardPorts: !!forwardPorts?.checked });
+        if (forwardPorts) forwardPorts.checked = false;
         const pinInput = document.getElementById('zeypier-host-pin');
         if (pinInput) { pinInput.value = ''; pinInput.type = 'password'; }
         zeypierPinStepOpen = false;
@@ -3156,8 +3169,8 @@ document.getElementById('btn-zeypier-start-reuse')?.addEventListener('click', as
 
 document.getElementById('btn-zeypier-start-confirm')?.addEventListener('click', async () => {
     const pin = document.getElementById('zeypier-host-pin')?.value?.trim() || '';
-    if (pin.length < 4) {
-        showToast('パスワードは4文字以上で入力してください');
+    if ([...pin].length < 8 || new TextEncoder().encode(pin).length > 256) {
+        showToast('パスワードは8文字以上、UTF-8で256バイト以内にしてください');
         document.getElementById('zeypier-host-pin')?.focus();
         return;
     }

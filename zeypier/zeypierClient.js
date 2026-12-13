@@ -118,7 +118,7 @@ function createOverlayMarkup() {
           <h2 class="zp-headline">パスワード入力</h2>
           <p id="zp-pin-msg" class="zp-body">自宅 PC の待機開始時に決めたパスワードを入力すると、画面と操作のロックが解除されます。</p>
           <form id="zp-pin-form" style="display:flex;flex-direction:column;gap:10px;">
-            <input id="zp-pin-input" class="zp-input zp-pin-input" type="password" inputmode="numeric" autocomplete="off" placeholder="パスワード" required />
+            <input id="zp-pin-input" class="zp-input zp-pin-input" type="password" inputmode="text" autocomplete="off" placeholder="パスワード" required />
             <button type="submit" class="zp-filled-btn full">解除して操作</button>
           </form>
           <button id="zp-cancel-pin-btn" type="button" class="zp-text-btn">キャンセル</button>
@@ -183,13 +183,24 @@ function createOverlayMarkup() {
           </div>
         </div>
         <div class="zp-gp-cluster">
-          <div class="zp-gp-row" style="justify-content:flex-end;">
+          <div class="zp-gp-row zp-gp-shortcuts" data-games="genshin wuwa" hidden>
+            <button type="button" class="zp-gp-btn zp-gp-key" data-code="Digit1" data-key="1" aria-label="キャラ1">1</button>
+            <button type="button" class="zp-gp-btn zp-gp-key" data-code="Digit2" data-key="2" aria-label="キャラ2">2</button>
+            <button type="button" class="zp-gp-btn zp-gp-key" data-code="Digit3" data-key="3" aria-label="キャラ3">3</button>
+            <button type="button" class="zp-gp-btn zp-gp-key" data-code="Digit4" data-key="4" aria-label="キャラ4" data-games="genshin" hidden>4</button>
+          </div>
+          <div class="zp-gp-row zp-gp-shortcuts" data-games="genshin wuwa" hidden>
+            <button type="button" class="zp-gp-btn zp-gp-key" data-code="KeyF" data-key="f" aria-label="調べる・拾う (F)">F</button>
+            <button type="button" class="zp-gp-btn zp-gp-key" data-code="KeyQ" data-key="q">Q</button>
+            <button type="button" class="zp-gp-btn zp-gp-key" data-code="KeyR" data-key="r" aria-label="共鳴解放 (R)" data-games="wuwa" hidden>R</button>
+          </div>
+          <div class="zp-gp-row zp-gp-shortcuts" data-games="minecraft">
             <button type="button" class="zp-gp-btn" id="zp-gp-slot-prev">◀</button>
             <button type="button" class="zp-gp-btn" id="zp-gp-slot-next">▶</button>
           </div>
           <div class="zp-gp-actions">
             <button type="button" class="zp-gp-btn primary zp-gp-mouse" data-button="left">左 (攻撃)</button>
-            <button type="button" class="zp-gp-btn zp-gp-mouse" data-button="right">右 (使用)</button>
+            <button type="button" class="zp-gp-btn zp-gp-mouse" data-button="right">使う</button>
             <button type="button" class="zp-gp-btn zp-gp-key" data-code="Space" data-key=" " style="grid-column:span 2;">ジャンプ (Space)</button>
           </div>
         </div>
@@ -303,6 +314,12 @@ function createOverlayMarkup() {
             <button id="zp-plock-btn" type="button" class="zp-tonal-btn zp-compact">マウス固定</button>
             <button id="zp-fs-btn" type="button" class="zp-tonal-btn zp-compact">全画面</button>
           </div>
+          <label for="zp-game-layout" class="zp-sheet-desc">スマホのゲーム操作</label>
+          <select id="zp-game-layout" class="zp-input">
+            <option value="minecraft">マイクラ</option>
+            <option value="genshin">原神</option>
+            <option value="wuwa">鳴潮</option>
+          </select>
         </div>
 
         <div class="zp-sheet-section">
@@ -385,6 +402,7 @@ export function openZeypier({ auth, db, rtdbPrefix = 'zeypierRooms', turnConfig 
     dragBtn: q('zp-drag-btn'),
     gamepadBtn: q('zp-gamepad-btn'),
     gamepadLayer: q('zp-gamepad-layer'),
+    gameLayout: q('zp-game-layout'),
     gpSlotPrev: q('zp-gp-slot-prev'),
     gpSlotNext: q('zp-gp-slot-next'),
     kbBtn: q('zp-kb-btn'),
@@ -438,7 +456,6 @@ export function openZeypier({ auth, db, rtdbPrefix = 'zeypierRooms', turnConfig 
   let pc = null;
   let controlDc = null;
   let inputDc = null;
-  let sessionId = null;
   let sessionRef = null;
   let unsubs = [];
   let unlocked = false;
@@ -446,9 +463,13 @@ export function openZeypier({ auth, db, rtdbPrefix = 'zeypierRooms', turnConfig 
   let pingTimer = null;
   let healthTimer = null;
   let connectTimer = null;
+  let connectionGeneration = 0;
+  let clipboardPullUntil = 0;
   let lastPongAt = 0;
   let lastFramesDecoded = -1;
   let stallStrikes = 0;
+  let waitingForDisplay = false;
+  let framesOnChange = false;
   let lastRecoveryAt = 0;
   let qualityIndex = 0;
   let monitors = [];
@@ -595,8 +616,9 @@ export function openZeypier({ auth, db, rtdbPrefix = 'zeypierRooms', turnConfig 
       dom.hostPill.textContent = 'PCオンライン';
       dom.hostPill.className = 'zp-pill-badge ok';
       dom.hostDot.classList.add('online');
-      dom.hostStatusText.textContent = `「${data.hostName || 'HomePC'}」が接続待機中です`;
-      if (!pc) dom.connectBtn.disabled = false;
+      const versionHint = Number(data.protocolVersion) >= 2 ? '' : '（旧版のPCホスト）';
+      dom.hostStatusText.textContent = `「${data.hostName || 'HomePC'}」が接続待機中です${versionHint}`;
+      if (!sessionRef) dom.connectBtn.disabled = false;
     } else {
       dom.hostPill.textContent = 'PCオフライン';
       dom.hostPill.className = 'zp-pill-badge warn';
@@ -604,7 +626,7 @@ export function openZeypier({ auth, db, rtdbPrefix = 'zeypierRooms', turnConfig 
       dom.hostStatusText.textContent = data?.online === false
         ? '自宅PCの Zeypier ホストは停止しています'
         : '自宅PCの Zeypier ホストが起動するのを待っています...';
-      if (!pc) dom.connectBtn.disabled = true;
+      if (!sessionRef) dom.connectBtn.disabled = true;
     }
   }
 
@@ -664,6 +686,7 @@ export function openZeypier({ auth, db, rtdbPrefix = 'zeypierRooms', turnConfig 
         showDisconnectState('PC側からの応答が10秒以上途絶えたため切断しました。');
         return;
       }
+      if (waitingForDisplay || (framesOnChange && dom.remoteVideo.videoWidth > 0)) return;
 
       try {
         if (dom.remoteVideo.paused && dom.remoteVideo.srcObject) {
@@ -732,6 +755,8 @@ export function openZeypier({ auth, db, rtdbPrefix = 'zeypierRooms', turnConfig 
   }
 
   function cleanupConn({ returnToSetup = true } = {}) {
+    connectionGeneration++;
+    clipboardPullUntil = 0;
     stopWatchdogs();
     unsubs.forEach((fn) => { try { fn(); } catch {} });
     unsubs = [];
@@ -742,6 +767,8 @@ export function openZeypier({ auth, db, rtdbPrefix = 'zeypierRooms', turnConfig 
     if (sessionRef) { remove(sessionRef).catch(() => {}); sessionRef = null; }
 
     unlocked = false;
+    waitingForDisplay = false;
+    framesOnChange = false;
     dragLocked = false;
     gamepadMode = false;
     zoomScale = 1; panX = 0; panY = 0;
@@ -768,6 +795,7 @@ export function openZeypier({ auth, db, rtdbPrefix = 'zeypierRooms', turnConfig 
       dom.remoteVideo.classList.remove('stale');
       dom.remoteVideo.srcObject = null;
       dom.videoPlaceholder.classList.remove('zp-hidden');
+      dom.videoPlaceholder.textContent = '映像ストリームを準備中...';
       dom.viewport.classList.add('zp-hidden');
       dom.setup.classList.remove('zp-hidden');
       dom.connectCard.classList.remove('zp-hidden');
@@ -777,10 +805,18 @@ export function openZeypier({ auth, db, rtdbPrefix = 'zeypierRooms', turnConfig 
     }
   }
 
-  async function startConnect() {
-    if (pc) {
+  function startConnect() {
+    if (pc || sessionRef) {
       cleanupConn({ returnToSetup: false });
     }
+    const generation = ++connectionGeneration;
+    const isCurrent = () => !destroyed && generation === connectionGeneration;
+    return connectPeer(isCurrent).catch(err => {
+      if (isCurrent()) throw err;
+    });
+  }
+
+  async function connectPeer(isCurrent) {
     intentionalClose = false;
     unlocked = false;
     dom.disconnectOverlay.classList.add('zp-hidden');
@@ -793,7 +829,7 @@ export function openZeypier({ auth, db, rtdbPrefix = 'zeypierRooms', turnConfig 
 
     if (connectTimer) clearTimeout(connectTimer);
     connectTimer = setTimeout(() => {
-      if (pc && (!controlDc || controlDc.readyState !== 'open')) {
+      if (isCurrent() && (!controlDc || controlDc.readyState !== 'open')) {
         appendLog('System', '接続タイムアウト（18秒）のため中断しました。');
         cleanupConn({ returnToSetup: true });
         dom.netInfo.classList.remove('zp-hidden');
@@ -801,36 +837,45 @@ export function openZeypier({ auth, db, rtdbPrefix = 'zeypierRooms', turnConfig 
       }
     }, 18_000);
 
-    sessionId = crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
-    sessionRef = ref(db, `${rtdbPrefix}/${user.uid}/sessions/${sessionId}`);
+    const sessionId = crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+    const peerPath = `${rtdbPrefix}/${user.uid}/sessions/${sessionId}`;
+    sessionRef = ref(db, peerPath);
     await onDisconnect(sessionRef).remove();
+    if (!isCurrent()) return;
 
-    pc = new RTCPeerConnection({ iceServers: buildIceServers(turnConfig) });
-    pc.addTransceiver('video', { direction: 'recvonly' });
+    const peer = new RTCPeerConnection({ iceServers: buildIceServers(turnConfig) });
+    pc = peer;
+    peer.addTransceiver('video', { direction: 'recvonly' });
 
-    pc.ontrack = (event) => {
-      if (event.track.kind === 'video') {
-        tuneReceiver(event.receiver);
-        const [stream] = event.streams;
-        dom.remoteVideo.srcObject = stream || new MediaStream([event.track]);
-        dom.remoteVideo.play().catch(() => {});
-        dom.videoPlaceholder.classList.add('zp-hidden');
-        appendLog('System', '低遅延 H.264 映像トラックを受信しました。');
-      }
+    let pendingVideo;
+    const showVideo = event => {
+      tuneReceiver(event.receiver);
+      const [stream] = event.streams;
+      dom.remoteVideo.srcObject = stream || new MediaStream([event.track]);
+      dom.remoteVideo.play().catch(() => {});
+      appendLog('System', '低遅延 H.264 映像トラックを受信しました。');
+    };
+    peer.ontrack = (event) => {
+      if (!isCurrent() || event.track.kind !== 'video') return;
+      if (unlocked) showVideo(event);
+      else pendingVideo = event;
     };
 
     const bindDc = (ch, isCtrl) => {
       if (isCtrl) {
         ch.onopen = () => {
+          if (!isCurrent()) return;
           if (connectTimer) { clearTimeout(connectTimer); connectTimer = null; }
           dom.connectCard.classList.add('zp-hidden');
+          dom.pinInput.value = '';
+          dom.pinInput.inputMode = 'text';
           dom.pinCard.classList.remove('zp-hidden');
           dom.pinMsg.textContent = 'PC側の待機開始時に設定したパスワードを入力してください。';
           dom.pinMsg.style.color = '';
-          dom.pinInput.focus();
           appendLog('System', '制御チャネルが開通しました（パスワード入力待ち）。');
         };
         ch.onclose = () => {
+          if (!isCurrent()) return;
           appendLog('System', '制御チャネルが閉じられました。');
           if (!intentionalClose && unlocked) {
             showDisconnectState('PC側の待機ホストが終了したか、通信が切断されました。');
@@ -839,16 +884,27 @@ export function openZeypier({ auth, db, rtdbPrefix = 'zeypierRooms', turnConfig 
           }
         };
       } else {
-        ch.onopen = () => appendLog('System', '超低遅延入力/Pingチャネルが開通しました。');
+        ch.onopen = () => { if (isCurrent()) appendLog('System', '超低遅延入力/Pingチャネルが開通しました。'); };
       }
 
       ch.onmessage = (ev) => {
+        if (!isCurrent()) return;
         let msg;
         try { msg = JSON.parse(ev.data); } catch { return; }
         switch (msg.type) {
+          case 'auth_prompt':
+            if (isCtrl && !unlocked) {
+              dom.pinInput.inputMode = msg.pinMode === 'numeric' ? 'numeric' : 'text';
+            }
+            break;
           case 'auth_result':
+            if (!isCtrl) break;
             if (msg.ok) {
               unlocked = true;
+              if (pendingVideo) {
+                showVideo(pendingVideo);
+                pendingVideo = null;
+              }
               monitors = Array.isArray(msg.monitors) ? msg.monitors : [];
               activeMonitorIndex = Number(msg.monitorIndex) || 0;
               dom.setup.classList.add('zp-hidden');
@@ -867,7 +923,7 @@ export function openZeypier({ auth, db, rtdbPrefix = 'zeypierRooms', turnConfig 
               dom.videoStage.focus({ preventScroll: true });
               appendLog('System', `PIN認証成功（エンコーダ: ${msg.encoder || 'auto'} / 画面数: ${monitors.length || 1}）`);
               setTimeout(() => {
-                if (unlocked && dom.remoteVideo.videoWidth === 0) sendControl({ type: 'request_keyframe' });
+                if (isCurrent() && unlocked && dom.remoteVideo.videoWidth === 0) sendControl({ type: 'request_keyframe' });
               }, 1600);
             } else {
               dom.pinMsg.textContent = msg.message || 'PINコードが正しくありません。';
@@ -882,6 +938,8 @@ export function openZeypier({ auth, db, rtdbPrefix = 'zeypierRooms', turnConfig 
             appendLog('System', `操作モニターを「${monitors[activeMonitorIndex]?.name || `画面 ${activeMonitorIndex + 1}`}」へ設定しました。`);
             break;
           case 'clipboard_data':
+            if (!isCtrl || !unlocked || Date.now() >= clipboardPullUntil) break;
+            clipboardPullUntil = 0;
             dom.clipPreview.value = msg.text || '';
             navigator.clipboard?.writeText?.(msg.text || '').catch(() => {});
             appendLog('Clipboard', 'PCクリップボードを取得しました。');
@@ -893,6 +951,19 @@ export function openZeypier({ auth, db, rtdbPrefix = 'zeypierRooms', turnConfig 
             appendLog('PC', msg.text || '');
             break;
           case 'pong':
+            framesOnChange = msg.framesOnChange === true;
+            if (msg.displayState === 'waiting' || msg.displayState === 'protected') {
+              waitingForDisplay = true;
+              dom.videoPlaceholder.textContent = msg.displayState === 'protected'
+                ? 'Windows の保護された画面を表示中です。PC 側で管理者確認またはロック解除を行ってください。'
+                : '有効なディスプレイを待機中です。PC のモニターまたは仮想ディスプレイを有効にしてください。';
+              dom.videoPlaceholder.classList.remove('zp-hidden');
+            } else if (waitingForDisplay && msg.displayState === 'active') {
+              waitingForDisplay = false;
+              sendControl({ type: 'refresh_monitors' });
+              dom.videoPlaceholder.classList.toggle('zp-hidden', dom.remoteVideo.videoWidth > 0);
+              dom.videoPlaceholder.textContent = '映像ストリームを準備中...';
+            }
             lastPongAt = Date.now();
             if (typeof msg.ts === 'number') {
               const rtt = Math.max(0, Date.now() - msg.ts);
@@ -916,16 +987,16 @@ export function openZeypier({ auth, db, rtdbPrefix = 'zeypierRooms', turnConfig 
 
     let offerWritten = false;
     const candQueue = [];
-    pc.onicecandidate = async (ev) => {
-      if (!ev.candidate || !sessionRef) return;
+    peer.onicecandidate = (ev) => {
+      if (!isCurrent() || !ev.candidate) return;
       const c = ev.candidate.toJSON();
       if (!offerWritten) { candQueue.push(c); return; }
-      await set(push(ref(db, `${rtdbPrefix}/${user.uid}/sessions/${sessionId}/clientCandidates`)), c);
+      set(push(ref(db, `${peerPath}/clientCandidates`)), c).catch(() => {});
     };
 
-    pc.onconnectionstatechange = () => {
-      if (!pc) return;
-      const st = pc.connectionState;
+    peer.onconnectionstatechange = () => {
+      if (!isCurrent()) return;
+      const st = peer.connectionState;
       if (st === 'connected') {
         dom.pingBtn.disabled = false;
         dom.connBanner.classList.add('zp-hidden');
@@ -943,29 +1014,36 @@ export function openZeypier({ auth, db, rtdbPrefix = 'zeypierRooms', turnConfig 
       }
     };
 
-    const offer = await pc.createOffer();
-    await pc.setLocalDescription(offer);
+    const offer = await peer.createOffer();
+    if (!isCurrent()) return;
+    await peer.setLocalDescription(offer);
+    if (!isCurrent()) return;
 
     // Subscribe answer & remote ICE candidates before uploading offer so fast responses never race,
     // while buffering ICE until setRemoteDescription(answer) finishes.
     let remoteDescSet = false;
     const pendingRemoteCands = [];
     const flushRemoteCand = async (cand) => {
-      if (!cand || !pc) return;
-      try { await pc.addIceCandidate(new RTCIceCandidate(cand)); } catch {}
+      if (!cand || !isCurrent()) return;
+      try { await peer.addIceCandidate(new RTCIceCandidate(cand)); } catch {}
     };
 
-    unsubs.push(onValue(ref(db, `${rtdbPrefix}/${user.uid}/sessions/${sessionId}/answer`), async (snap) => {
+    unsubs.push(onValue(ref(db, `${peerPath}/answer`), async (snap) => {
       const val = snap.val();
-      if (!val || !val.sdp || remoteDescSet || !pc) return;
-      await pc.setRemoteDescription(new RTCSessionDescription({ type: val.type || 'answer', sdp: val.sdp }));
+      if (!isCurrent() || !val?.sdp || remoteDescSet) return;
+      try {
+        await peer.setRemoteDescription(new RTCSessionDescription({ type: val.type || 'answer', sdp: val.sdp }));
+      } catch {
+        return;
+      }
+      if (!isCurrent()) return;
       remoteDescSet = true;
       for (const c of pendingRemoteCands) await flushRemoteCand(c);
       pendingRemoteCands.length = 0;
     }));
-    unsubs.push(onChildAdded(ref(db, `${rtdbPrefix}/${user.uid}/sessions/${sessionId}/hostCandidates`), async (snap) => {
+    unsubs.push(onChildAdded(ref(db, `${peerPath}/hostCandidates`), async (snap) => {
       const cand = snap.val();
-      if (!cand || !pc) return;
+      if (!isCurrent() || !cand) return;
       if (!remoteDescSet) {
         pendingRemoteCands.push(cand);
         return;
@@ -973,14 +1051,15 @@ export function openZeypier({ auth, db, rtdbPrefix = 'zeypierRooms', turnConfig 
       await flushRemoteCand(cand);
     }));
 
-    await set(ref(db, `${rtdbPrefix}/${user.uid}/sessions/${sessionId}/offer`), {
+    await set(ref(db, `${peerPath}/offer`), {
       type: offer.type,
       sdp: offer.sdp,
       createdAt: Date.now()
     });
+    if (!isCurrent()) return;
     offerWritten = true;
-    if (candQueue.length > 0 && sessionRef) {
-      await Promise.all(candQueue.map((c) => set(push(ref(db, `${rtdbPrefix}/${user.uid}/sessions/${sessionId}/clientCandidates`)), c)));
+    if (candQueue.length > 0) {
+      await Promise.all(candQueue.map((c) => set(push(ref(db, `${peerPath}/clientCandidates`)), c)));
     }
     candQueue.length = 0;
   }
@@ -1324,6 +1403,9 @@ export function openZeypier({ auth, db, rtdbPrefix = 'zeypierRooms', turnConfig 
     refocusStage(e.currentTarget);
   });
   listen(dom.monRefresh, 'click', () => sendControl({ type: 'refresh_monitors' }));
+  listen(dom.remoteVideo, 'loadeddata', () => {
+    if (!waitingForDisplay) dom.videoPlaceholder.classList.add('zp-hidden');
+  });
 
   listen(dom.pointerBtn, 'click', (e) => {
     pointerPreference = getPointerMode() === 'trackpad' ? 'direct' : 'trackpad';
@@ -1341,9 +1423,25 @@ export function openZeypier({ auth, db, rtdbPrefix = 'zeypierRooms', turnConfig 
 
   listen(dom.gamepadBtn, 'click', (e) => {
     gamepadMode = !gamepadMode;
-    if (!gamepadMode) sendReliableInput({ type: 'release_all' });
+    if (!gamepadMode) releaseGameKeys();
     updateUIState();
     refocusStage(e.currentTarget);
+  });
+
+  function releaseGameKeys() {
+    sendReliableInput({ type: 'release_all' });
+    dom.gamepadLayer.querySelectorAll('.pressed').forEach(btn => btn.classList.remove('pressed'));
+  }
+
+  listen(dom.gameLayout, 'change', () => {
+    releaseGameKeys();
+    const layout = dom.gameLayout.value;
+    dom.gamepadLayer.querySelectorAll('[data-games]').forEach(el => {
+      el.hidden = !el.dataset.games.split(' ').includes(layout);
+    });
+    dom.gamepadLayer.querySelector('[data-button="right"]').textContent = layout === 'minecraft' ? '使う' : '回避';
+    const qKey = dom.gamepadLayer.querySelector('[data-code="KeyQ"]');
+    qKey.setAttribute('aria-label', layout === 'genshin' ? '元素爆発 (Q)' : '音骸スキル (Q)');
   });
 
   listen(dom.kbBtn, 'click', (e) => {
@@ -1471,7 +1569,10 @@ export function openZeypier({ auth, db, rtdbPrefix = 'zeypierRooms', turnConfig 
     sendControl({ type: 'clipboard_set', text: txt });
   });
   listen(dom.clipPullBtn, 'click', () => {
-    if (unlocked) sendControl({ type: 'clipboard_get' });
+    if (unlocked) {
+      clipboardPullUntil = Date.now() + 5000;
+      sendControl({ type: 'clipboard_get' });
+    }
   });
 
   listen(dom.pingBtn, 'click', () => sendUnreliable({ type: 'ping', ts: Date.now() }));

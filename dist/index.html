@@ -21,7 +21,7 @@
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
-  <script type="module" src="/assets/popup-Cbqn98GW.js"></script>
+  <script type="module" src="/assets/popup-DbEZKuQb.js"></script>
   <link rel="modulepreload" href="/assets/rolldown-runtime-WkwZ5CU-.js">
   <link rel="modulepreload" href="/assets/modulepreload-polyfill-P2Xu9kJm.js">
   <link rel="modulepreload" href="/assets/streamingFiles-Byuo9Oxy.js">
@@ -574,9 +574,9 @@
                             <!-- ステップ2: 「待機を開始」押下後に表示されるパスワード設定画面 -->
                             <div id="zeypier-host-pin-step" class="zeypier-pin-step hidden">
                                 <div class="setting-label">パスワード設定</div>
-                                <div id="zeypier-pin-step-desc" class="setting-desc">スマホなどからつなぐ際に入力する 4 桁以上の暗証番号を決めてください。他人に操作されないための大切な鍵になります。</div>
+                                <div id="zeypier-pin-step-desc" class="setting-desc">スマホなどからつなぐ際に入力する 8 文字以上のパスワードを決めてください。</div>
                                 <div class="zeypier-pin-row">
-                                    <input id="zeypier-host-pin" class="m3-input-compact" type="password" inputmode="numeric" autocomplete="off" placeholder="4文字以上のパスワードを入力" />
+                                    <input id="zeypier-host-pin" class="m3-input-compact" type="password" autocomplete="off" placeholder="8文字以上のパスワードを入力" />
                                     <button id="btn-zeypier-pin-toggle" class="btn-secondary-sm" type="button" title="パスワードを表示/非表示">表示</button>
                                 </div>
                                 <div class="setting-actions zeypier-pin-actions">
@@ -598,6 +598,16 @@
                             </div>
 
                             <div id="zeypier-ffmpeg-hint" class="setting-desc" style="margin-top:0.2rem;"></div>
+                            <label class="setting-desc">
+                                <input type="checkbox" id="zeypier-forward-ports">
+                                今回の待機でルーターのポート転送を許可する
+                            </label>
+                            <div class="setting-desc">直接接続が成立しない回線向けです。ルーターが対応している場合に期限付きの転送を作成します。</div>
+                            <details class="transfer-disclosure">
+                                <summary>モニターの電源を切って使う</summary>
+                                <p id="zeypier-virtual-display-status" class="setting-desc"></p>
+                                <p class="setting-desc">Windows のディスプレイ設定で仮想ディスプレイを有効にすると、物理モニターが切断扱いになったときにも、PC が動作中なら仮想画面を配信対象にできます。</p>
+                            </details>
                         </div>
 
                         <details class="transfer-disclosure" style="margin-top:0.75rem;">

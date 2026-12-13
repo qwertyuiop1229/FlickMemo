@@ -2,10 +2,11 @@ use crate::Shared;
 use serde::Serialize;
 use std::{
     fs,
+    io::Write,
     path::PathBuf,
-    process::{Child, Command},
+    process::{Child, Command, Stdio},
     sync::{
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
         Arc, Mutex,
     },
     time::{Duration, Instant},
@@ -29,6 +30,7 @@ struct HostProcess {
 pub struct ZeypierHostState {
     proc_info: Mutex<Option<HostProcess>>,
     op_busy: AtomicBool,
+    stop_generation: AtomicU64,
 }
 
 struct OpGuard(Arc<ZeypierHostState>);
@@ -58,6 +60,85 @@ pub struct ZeypierHostStatus {
     pub host_available: bool,
     pub ffmpeg_available: bool,
     pub pin_configured: bool,
+    pub virtual_display_active: Option<bool>,
+}
+
+#[cfg(target_os = "windows")]
+fn virtual_display_active() -> Option<bool> {
+    use windows_sys::Win32::{
+        Devices::Display::{
+            GetDisplayConfigBufferSizes, QueryDisplayConfig, DISPLAYCONFIG_MODE_INFO,
+            DISPLAYCONFIG_OUTPUT_TECHNOLOGY_INDIRECT_VIRTUAL, DISPLAYCONFIG_PATH_INFO,
+            QDC_ONLY_ACTIVE_PATHS,
+        },
+        Foundation::{ERROR_INSUFFICIENT_BUFFER, ERROR_SUCCESS},
+        Graphics::Gdi::{EnumDisplayDevicesW, DISPLAY_DEVICEW, DISPLAY_DEVICE_ATTACHED_TO_DESKTOP},
+    };
+
+    // A hot-plug between the size query and the read can change the buffer sizes.
+    for _ in 0..3 {
+        let (mut path_count, mut mode_count) = (0, 0);
+        if unsafe {
+            GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &mut path_count, &mut mode_count)
+        } != ERROR_SUCCESS
+        {
+            return None;
+        }
+        if path_count == 0 {
+            return Some(false);
+        }
+        let mut paths = vec![DISPLAYCONFIG_PATH_INFO::default(); path_count as usize];
+        let mut modes = vec![DISPLAYCONFIG_MODE_INFO::default(); mode_count as usize];
+        match unsafe {
+            QueryDisplayConfig(
+                QDC_ONLY_ACTIVE_PATHS,
+                &mut path_count,
+                paths.as_mut_ptr(),
+                &mut mode_count,
+                modes.as_mut_ptr(),
+                std::ptr::null_mut(),
+            )
+        } {
+            ERROR_SUCCESS => {
+                paths.truncate(path_count as usize);
+                if paths.iter().any(|path| {
+                    path.targetInfo.targetAvailable != 0
+                        && path.targetInfo.outputTechnology
+                            == DISPLAYCONFIG_OUTPUT_TECHNOLOGY_INDIRECT_VIRTUAL
+                }) {
+                    return Some(true);
+                }
+                // VirtualDrivers registers an IDD adapter, but can report HDMI as its connector type.
+                for index in 0.. {
+                    let mut adapter = DISPLAY_DEVICEW {
+                        cb: std::mem::size_of::<DISPLAY_DEVICEW>() as u32,
+                        ..Default::default()
+                    };
+                    if unsafe { EnumDisplayDevicesW(std::ptr::null(), index, &mut adapter, 0) } == 0
+                    {
+                        break;
+                    }
+                    if adapter.StateFlags & DISPLAY_DEVICE_ATTACHED_TO_DESKTOP != 0 {
+                        let name = adapter.DeviceString.split(|ch| *ch == 0).next()?;
+                        if String::from_utf16_lossy(name)
+                            .eq_ignore_ascii_case("Virtual Display Driver")
+                        {
+                            return Some(true);
+                        }
+                    }
+                }
+                return Some(false);
+            }
+            ERROR_INSUFFICIENT_BUFFER => continue,
+            _ => return None,
+        }
+    }
+    None
+}
+
+#[cfg(not(target_os = "windows"))]
+fn virtual_display_active() -> Option<bool> {
+    None
 }
 
 fn resolve_host_exe(app: &tauri::AppHandle) -> Option<PathBuf> {
@@ -180,6 +261,7 @@ fn has_saved_pin() -> bool {
 /// Signals `zeypier-host.exe` (both tracked child and any detached single-instance host)
 /// to exit gracefully so it sets RTDB `online: false` and closes WebRTC sessions cleanly.
 pub fn stop_host_sync(state: &ZeypierHostState) {
+    state.stop_generation.fetch_add(1, Ordering::SeqCst);
     let taken = state
         .proc_info
         .lock()
@@ -249,6 +331,7 @@ pub async fn zeypier_host_status(
         host_available: host_exe.is_some(),
         ffmpeg_available: check_ffmpeg_available(host_exe.as_ref()),
         pin_configured: has_saved_pin(),
+        virtual_display_active: virtual_display_active(),
     })
 }
 
@@ -260,8 +343,10 @@ pub async fn zeypier_host_start(
     pin: String,
     turn_json: String,
     tray_only: bool,
+    forward_ports: Option<bool>,
 ) -> Result<(), String> {
     let _op = OpGuard::try_acquire(state.inner())?;
+    let generation = state.stop_generation.load(Ordering::SeqCst);
 
     if is_host_running(state.inner()) {
         return Err("待機ホストは既に起動しています（重複起動は防止されています）".into());
@@ -269,10 +354,10 @@ pub async fn zeypier_host_start(
 
     let trimmed_pin = pin.trim().to_string();
     if trimmed_pin.is_empty() && !has_saved_pin() {
-        return Err("接続用の4文字以上のパスワードを入力してください".into());
+        return Err("接続用の8文字以上のパスワードを入力してください".into());
     }
-    if !trimmed_pin.is_empty() && trimmed_pin.len() < 4 {
-        return Err("パスワードは4文字以上で設定してください".into());
+    if !trimmed_pin.is_empty() && (trimmed_pin.chars().count() < 8 || trimmed_pin.len() > 256) {
+        return Err("パスワードは8文字以上、UTF-8で256バイト以内にしてください".into());
     }
 
     let session = {
@@ -299,7 +384,11 @@ pub async fn zeypier_host_start(
     };
 
     let bridge_dir = zeypier_data_dir()?;
-    let bridge_path = bridge_dir.join("flickmemo-bridge.json");
+    match fs::remove_file(bridge_dir.join("flickmemo-bridge.json")) {
+        Ok(()) => {}
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+        Err(err) => return Err(format!("旧形式の認証ファイルを削除できません: {err}")),
+    }
     let stop_file = bridge_dir.join("stop.signal");
     let _ = fs::remove_file(&stop_file);
 
@@ -316,19 +405,21 @@ pub async fn zeypier_host_start(
         "pin": trimmed_pin,
         "turnServers": turn_value
     });
-    fs::write(
-        &bridge_path,
-        serde_json::to_vec_pretty(&bridge_payload)
-            .map_err(|_| "ブリッジ設定の生成に失敗しました")?,
-    )
-    .map_err(|e| format!("ブリッジ設定の保存に失敗しました: {e}"))?;
+    let mut payload =
+        serde_json::to_vec(&bridge_payload).map_err(|_| "接続設定の生成に失敗しました")?;
+    if payload.len() > 64 * 1024 {
+        return Err("接続設定が大きすぎます".into());
+    }
 
     let mut cmd = Command::new(&host_exe);
     cmd.arg("--flickmemo");
-    cmd.arg("--bridge").arg(&bridge_path);
+    cmd.arg("--bridge-stdin").stdin(Stdio::piped());
     cmd.arg("--stop-file").arg(&stop_file);
     if tray_only {
         cmd.arg("--tray-only");
+    }
+    if forward_ports == Some(true) {
+        cmd.arg("--forward-ports");
     }
     if let Some(ff_dir) = ffmpeg_dir_candidate() {
         let cur_path = std::env::var_os("PATH").unwrap_or_default();
@@ -342,6 +433,17 @@ pub async fn zeypier_host_start(
     let mut child = cmd
         .spawn()
         .map_err(|e| format!("zeypier-host.exe の起動に失敗しました: {e}"))?;
+    let write_result = child
+        .stdin
+        .take()
+        .ok_or_else(|| std::io::Error::other("stdin unavailable"))
+        .and_then(|mut pipe| pipe.write_all(&payload));
+    payload.fill(0);
+    if let Err(err) = write_result {
+        let _ = child.kill();
+        let _ = child.wait();
+        return Err(format!("待機ホストへ設定を転送できません: {err}"));
+    }
 
     // Brief check so immediate startup exit is surfaced cleanly to UI.
     std::thread::sleep(Duration::from_millis(120));
@@ -354,9 +456,16 @@ pub async fn zeypier_host_start(
         ));
     }
 
-    if let Ok(mut guard) = state.proc_info.lock() {
-        *guard = Some(HostProcess { child, stop_file });
+    let mut guard = state
+        .proc_info
+        .lock()
+        .unwrap_or_else(|err| err.into_inner());
+    if state.stop_generation.load(Ordering::SeqCst) != generation {
+        let _ = child.kill();
+        let _ = child.wait();
+        return Err("待機の開始中に停止が要求されました".into());
     }
+    *guard = Some(HostProcess { child, stop_file });
     Ok(())
 }
 

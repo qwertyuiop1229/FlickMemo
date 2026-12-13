@@ -555,6 +555,19 @@
   pointer-events: auto;
 }
 
+.zp-gp-shortcuts {
+  justify-content: flex-end;
+}
+
+.zp-gp-shortcuts .zp-gp-btn {
+  min-width: 36px;
+  padding: 0 6px;
+}
+
+.zp-gamepad-layer [hidden] {
+  display: none;
+}
+
 .zp-gp-btn {
   min-width: 46px;
   height: 44px;
