@@ -11,6 +11,8 @@
 5. 成功したバージョンだけGitHubの公開Releaseにインストーラー、単体実行ファイル、SHA-256/サイズ/コミット付きマニフェストを公開する。
 6. ローカルの配信処理が同じコミット・バージョンを確認し、WindowsファイルのサイズとSHA-256を検証する。検証済みファイルをローカルの`releases/windows/バージョン/`に保存する。Webを再ビルドし、Web/PWA/拡張ZIP/Windows配布情報を同じFirebase Hostingリリースとして公開する。インストーラーはその版のGitHub Releaseへ直接リンクする。
 
+Hostingには、Zeypierを搭載した旧Web版のハッシュ付きアセットも元のURLで残す。更新前に開いたタブやPWAから、あとで遠隔操作画面を開けるようにするため。
+
 公開先: https://flickmemo-qwe.web.app/download#http-windows
 
 Webの設定→アプリ情報にも、「拡張機能」の上に「Windows版」の案内を表示する。利用者にGitHubアカウントやRust/C++開発環境は不要。

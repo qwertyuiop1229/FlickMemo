@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { repositoryFromRemote, releaseUrl, validateRelease, verifyAsset, RELEASE_FILES } from './release.mjs';
 import { acquireDeployLock } from './deploy-lock.mjs';
 import { verifySigningKey, signUpdate } from './updater-signing.mjs';
+import { retainWebReleaseAssets } from './retain-web-release-assets.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const statePath = path.join(root, '.deploy-state.json');
@@ -119,6 +120,8 @@ async function main() {
     }
     // Resume from a fresh build, so dist from another version can never be uploaded.
     await npm('build'); await npm('verify-build');
+    const retained = await retainWebReleaseAssets(root, state.commit);
+    console.log(`以前のWeb版で使うアセットを ${retained} 件保持しました。`);
     const directory = path.join(root, 'dist/windows');
     await fs.mkdir(directory, { recursive: true });
     // Spark Hosting forbids executable distribution. Keep verified binaries local;
