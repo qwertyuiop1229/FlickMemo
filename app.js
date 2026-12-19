@@ -50,7 +50,7 @@ function loadPrism() {
 import { FileTransferManager } from './fileTransfer.js';
 
 // ★ アプリ内に直接埋め込まれたバージョン定数（bump.jsでデプロイ時に自動書き換え）
-const APP_VERSION = "1.3.130";
+const APP_VERSION = "1.3.131";
 
 // ⚠️ ご自身のキーを入れてください
 const firebaseConfig = {
@@ -2995,9 +2995,10 @@ function updateZeypierHostControls() {
     const pinDesc = document.getElementById('zeypier-pin-step-desc');
     const ffHint = document.getElementById('zeypier-ffmpeg-hint');
     const virtualDisplayStatus = document.getElementById('zeypier-virtual-display-status');
+    const displaySetup = document.getElementById('btn-zeypier-open-display-package');
     const forwardPorts = document.getElementById('zeypier-forward-ports');
 
-    const { running, hostAvailable, ffmpegAvailable, pinConfigured, virtualDisplayActive } = zeypierLastStatus;
+    const { running, hostAvailable, ffmpegAvailable, pinConfigured, virtualDisplayActive, virtualDisplayMode } = zeypierLastStatus;
     if (running) zeypierPinStepOpen = false;
 
     if (badge) {
@@ -3025,6 +3026,15 @@ function updateZeypierHostControls() {
     }
     if (btnCancel) btnCancel.disabled = zeypierHostBusy;
     if (forwardPorts) forwardPorts.disabled = running || zeypierHostBusy;
+    if (displaySetup) displaySetup.disabled = running || zeypierHostBusy;
+    const virtualOnly = document.getElementById('zeypier-virtual-display-only');
+    if (virtualOnly) {
+        virtualOnly.disabled = running || zeypierHostBusy || virtualDisplayMode !== 'on';
+    }
+    document.querySelectorAll('[data-zeypier-display-mode]').forEach(button => {
+        button.disabled = zeypierHostBusy || !hostAvailable;
+        button.setAttribute('aria-pressed', String(button.dataset.zeypierDisplayMode === virtualDisplayMode));
+    });
     if (pinDesc) {
         pinDesc.textContent = pinConfigured
             ? '前回のパスワードを使うか、新しい 8 文字以上のパスワードを設定してください。'
@@ -3032,13 +3042,27 @@ function updateZeypierHostControls() {
     }
 
     if (virtualDisplayStatus) {
-        const displayMessages = {
-            true: 'Windows で有効な仮想ディスプレイを検出しました。',
-            false: 'Windows の有効な仮想ディスプレイが検出されませんでした。',
-        };
-        virtualDisplayStatus.textContent = displayMessages[virtualDisplayActive] ?? '仮想ディスプレイの状態を取得できません。';
+        const state = virtualDisplayActive === true ? '接続中'
+            : virtualDisplayActive === false ? '未接続' : '確認できません';
+        if (virtualDisplayStatus.textContent !== state) virtualDisplayStatus.textContent = state;
+        virtualDisplayStatus.dataset.active = String(virtualDisplayActive === true);
     }
-
+    const note = document.getElementById('zeypier-display-mode-note');
+    if (note) {
+        const hints = {
+            auto: '待機中に物理モニターがなくなると接続します。',
+            on: '仮想画面を接続します。待機を停止すると外れます。',
+            off: virtualDisplayActive
+                ? '物理モニターを有効にすると、残っている仮想画面を外します。'
+                : '仮想画面は Windows のデスクトップから外れています。',
+        };
+        note.textContent = hints[virtualDisplayMode] || '';
+    }
+    const resolution = document.getElementById('zeypier-display-resolution');
+    if (resolution) resolution.querySelector('button').disabled = zeypierHostBusy;
+    document.querySelectorAll('[data-zeypier-allow-game]').forEach(input => {
+        input.disabled = running || zeypierHostBusy;
+    });
     if (ffHint) {
         if (!hostAvailable) {
             ffHint.textContent = '⚠ 待機プログラム（zeypier-host.exe）が見つかりません。インストーラー版から起動してください。';
@@ -3069,16 +3093,40 @@ async function refreshZeypierSettingsUI() {
     }
 
     const desktopBox = document.getElementById('zeypier-desktop-host-box');
+    document.getElementById('zeypier-display-card')?.classList.toggle('hidden', !isDesktop);
     if (!desktopBox) return;
     desktopBox.classList.toggle('hidden', !isDesktop);
     if (!isDesktop) return;
+    await refreshZeypierHostStatus();
+}
 
+let zeypierStatusRefreshing = false;
+async function refreshZeypierHostStatus() {
+    if (zeypierStatusRefreshing) return;
+    zeypierStatusRefreshing = true;
     try {
         const { desktop } = await desktopReady;
+        const previousActive = zeypierLastStatus.virtualDisplayActive;
         zeypierLastStatus = await desktop.zeypierStatus();
+        if (previousActive !== zeypierLastStatus.virtualDisplayActive) {
+            await refreshZeypierDisplayModes(desktop);
+        }
         updateZeypierHostControls();
-    } catch {}
+    } catch {
+        // The installed app may still be starting.
+    } finally {
+        zeypierStatusRefreshing = false;
+    }
 }
+
+window.setInterval(() => {
+    const panel = document.getElementById('tab-content-zeypier');
+    if (isDesktop && !zeypierHostBusy && !document.hidden &&
+        settingsModal && !settingsModal.classList.contains('hidden') &&
+        panel && !panel.classList.contains('hidden')) {
+        void refreshZeypierHostStatus();
+    }
+}, 2000);
 
 async function launchZeypierHost(pinValue) {
     if (!isDesktop || zeypierHostBusy) return;
@@ -3098,7 +3146,12 @@ async function launchZeypierHost(pinValue) {
     updateZeypierHostControls();
     try {
         const { desktop } = await desktopReady;
-        await desktop.zeypierStart({ pin: pinValue, turnJson, trayOnly: false, forwardPorts: !!forwardPorts?.checked });
+        const virtualDisplayOnly = zeypierLastStatus.virtualDisplayMode === 'on' &&
+            !!document.getElementById('zeypier-virtual-display-only')?.checked;
+        const launchOptions = [...document.querySelectorAll('[data-zeypier-allow-game]:checked')];
+        const allowedGames = launchOptions.map(option => option.dataset.zeypierAllowGame);
+        await desktop.zeypierStart({ pin: pinValue, turnJson, trayOnly: false, forwardPorts: !!forwardPorts?.checked, virtualDisplayOnly, allowedGames });
+        launchOptions.forEach(option => { option.checked = false; });
         if (forwardPorts) forwardPorts.checked = false;
         const pinInput = document.getElementById('zeypier-host-pin');
         if (pinInput) { pinInput.value = ''; pinInput.type = 'password'; }
@@ -3129,6 +3182,106 @@ document.getElementById('btn-open-zeypier')?.addEventListener('click', async () 
     } catch (error) {
         showToast('Zeypier の読み込みに失敗しました: ' + String(error?.message || error));
     }
+});
+
+async function refreshZeypierDisplayModes(desktop) {
+    const form = document.getElementById('zeypier-display-resolution');
+    const status = document.getElementById('zeypier-resolution-status');
+    if (!form || !status) return;
+    const select = form.querySelector('select');
+    form.classList.add('hidden');
+    status.textContent = '';
+    if (zeypierLastStatus.virtualDisplayActive !== true) return;
+    try {
+        const { current, options } = await desktop.zeypierDisplayModes();
+        select.replaceChildren(...options.map(([width, height, hz]) =>
+            new Option(width + ' × ' + height + ' · ' + hz + ' Hz', [width, height, hz].join(','))));
+        if (current) select.value = current.join(',');
+        if (select.selectedIndex < 0) select.selectedIndex = 0;
+        form.classList.toggle('hidden', options.length === 0);
+        if (!options.length) status.textContent = '選べる画面モードがありません。';
+    } catch (error) {
+        status.textContent = String(error?.message || error);
+    }
+}
+
+document.getElementById('zeypier-display-resolution')?.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (zeypierHostBusy) return;
+    const [width, height, hz] = event.currentTarget.querySelector('select').value.split(',').map(Number);
+    zeypierHostBusy = true;
+    updateZeypierHostControls();
+    try {
+        const { desktop } = await desktopReady;
+        await desktop.zeypierSetResolution({ width, height, hz });
+        await refreshZeypierDisplayModes(desktop);
+    } catch (error) {
+        showToast(String(error?.message || error));
+    } finally {
+        zeypierHostBusy = false;
+        updateZeypierHostControls();
+    }
+});
+
+document.querySelectorAll('[data-zeypier-display-mode]').forEach(button => {
+    button.addEventListener('click', async () => {
+        if (!isDesktop || zeypierHostBusy) return;
+        zeypierHostBusy = true;
+        updateZeypierHostControls();
+        try {
+            const { desktop } = await desktopReady;
+            await desktop.zeypierSetDisplayMode(button.dataset.zeypierDisplayMode);
+        } catch (error) {
+            showToast(String(error?.message || error));
+        } finally {
+            zeypierHostBusy = false;
+            await refreshZeypierSettingsUI();
+        }
+    });
+});
+
+document.getElementById('btn-zeypier-open-display-package')?.addEventListener('click', async () => {
+    if (!isDesktop) return;
+    const pathLabel = document.getElementById('zeypier-display-package-path');
+    try {
+        const { desktop } = await desktopReady;
+        pathLabel.textContent = await desktop.zeypierOpenDisplayPackage();
+    } catch (error) {
+        pathLabel.textContent = String(error?.message || error);
+    }
+});
+
+const zeypierPairingPanel = document.getElementById('zeypier-browser-pairing');
+const zeypierPairingForm = document.getElementById('zeypier-pair-browser');
+zeypierPairingPanel?.classList.toggle('hidden', !isDesktop);
+
+async function updateZeypierPairing(action) {
+    if (!isDesktop) return;
+    const status = document.getElementById('zeypier-pair-status');
+    try {
+        const { desktop } = await desktopReady;
+        await action?.(desktop);
+        const fingerprint = await desktop.zeypierPairingStatus();
+        status.textContent = fingerprint ? `登録済み端末 ${fingerprint.slice(0, 16)}` : '登録済みの端末はありません。';
+    } catch (error) {
+        status.textContent = String(error?.message || error);
+    }
+}
+
+zeypierPairingPanel?.addEventListener('toggle', () => {
+    if (zeypierPairingPanel.open) void updateZeypierPairing();
+});
+zeypierPairingForm?.addEventListener('submit', event => {
+    event.preventDefault();
+    const code = document.getElementById('zeypier-pair-code');
+    const comparison = document.getElementById('zeypier-pair-comparison');
+    void updateZeypierPairing(async desktop => {
+        await desktop.zeypierPairBrowser(code.value, comparison.value);
+        zeypierPairingForm.reset();
+    });
+});
+document.getElementById('zeypier-forget-browser')?.addEventListener('click', () => {
+    void updateZeypierPairing(desktop => desktop.zeypierForgetBrowser());
 });
 
 document.getElementById('btn-zeypier-host-start')?.addEventListener('click', async () => {

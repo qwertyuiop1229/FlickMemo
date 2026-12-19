@@ -37,8 +37,15 @@ export const desktop = {
     colorSettings: preferences => invoke('desktop_color_settings', { preferences }),
     colorClear: () => invoke('desktop_color_clear'),
     zeypierStatus: () => invoke('zeypier_host_status'),
-    zeypierStart: ({ pin = '', turnJson = '', trayOnly = false, forwardPorts = false } = {}) => invoke('zeypier_host_start', { pin, turnJson, trayOnly, forwardPorts }),
+    zeypierPairingStatus: () => invoke('zeypier_pairing_status'),
+    zeypierPairBrowser: (code, comparison) => invoke('zeypier_pair_browser', { code, comparison }),
+    zeypierForgetBrowser: () => invoke('zeypier_forget_browser'),
+    zeypierDisplayModes: () => invoke('zeypier_display_modes'),
+    zeypierSetResolution: ({ width, height, hz }) => invoke('zeypier_set_resolution', { width, height, hz }),
+    zeypierStart: ({ pin = '', turnJson = '', trayOnly = false, forwardPorts = false, virtualDisplayOnly = false, allowedGames = [] } = {}) => invoke('zeypier_host_start', { pin, turnJson, trayOnly, forwardPorts, virtualDisplayOnly, allowedGames }),
     zeypierStop: () => invoke('zeypier_host_stop'),
+    zeypierOpenDisplayPackage: () => invoke('zeypier_open_display_package'),
+    zeypierSetDisplayMode: mode => invoke('zeypier_set_display_mode', { mode }),
     colorChanged: async callback => {
         const listeners = await Promise.all([
             listen('desktop-color-picked', event => callback(event.payload)),

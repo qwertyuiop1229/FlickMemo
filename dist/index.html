@@ -21,7 +21,7 @@
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
-  <script type="module" src="/assets/popup-DbEZKuQb.js"></script>
+  <script type="module" src="/assets/popup-BFNa5Fqm.js"></script>
   <link rel="modulepreload" href="/assets/rolldown-runtime-WkwZ5CU-.js">
   <link rel="modulepreload" href="/assets/modulepreload-polyfill-P2Xu9kJm.js">
   <link rel="modulepreload" href="/assets/streamingFiles-Byuo9Oxy.js">
@@ -29,7 +29,7 @@
   <link rel="modulepreload" href="/assets/index.esm-5wy4Fy3e.js">
   <link rel="modulepreload" href="/assets/index.esm-BV_lvJpm.js">
   <link rel="modulepreload" href="/assets/index.esm-92nQbeP6.js">
-  <link rel="stylesheet" href="/assets/popup-CYjW0eiN.css">
+  <link rel="stylesheet" href="/assets/popup-BpEPDhht.css">
 </head>
 
 <body>
@@ -559,7 +559,7 @@
                             <div class="zeypier-box-header">
                                 <div class="setting-text">
                                     <div class="setting-label">PC 待機</div>
-                                    <div class="setting-desc">この PC を接続待ちにして外出先から使えるようにします。起動中は専用の丸いトレイアイコンで動き、自動でスリープしないよう保護します（重複して起動しない安全設計）。</div>
+                                    <div class="setting-desc">外出先からの接続を待ち受けます。待機中はスリープを抑止します。</div>
                                 </div>
                                 <span id="zeypier-host-badge" class="badge-active">確認中</span>
                             </div>
@@ -598,18 +598,65 @@
                             </div>
 
                             <div id="zeypier-ffmpeg-hint" class="setting-desc" style="margin-top:0.2rem;"></div>
-                            <label class="setting-desc">
-                                <input type="checkbox" id="zeypier-forward-ports">
-                                今回の待機でルーターのポート転送を許可する
-                            </label>
-                            <div class="setting-desc">直接接続が成立しない回線向けです。ルーターが対応している場合に期限付きの転送を作成します。</div>
-                            <details class="transfer-disclosure">
-                                <summary>モニターの電源を切って使う</summary>
-                                <p id="zeypier-virtual-display-status" class="setting-desc"></p>
-                                <p class="setting-desc">Windows のディスプレイ設定で仮想ディスプレイを有効にすると、物理モニターが切断扱いになったときにも、PC が動作中なら仮想画面を配信対象にできます。</p>
+                                                        <details class="transfer-disclosure zeypier-options">
+                                <summary>接続とゲームのオプション</summary>
+                                <label class="zeypier-check"><input type="checkbox" id="zeypier-forward-ports"> ルーターのポート転送を許可</label>
+                                <p class="setting-desc">直接接続できない場合に使用します。今回の待機だけに適用します。</p>
+                                <fieldset class="zeypier-games">
+                                    <legend>登録済みスマホに起動を許可するゲーム</legend>
+                                    <label class="zeypier-check"><input type="checkbox" data-zeypier-allow-game="genshin"> 原神</label>
+                                    <label class="zeypier-check"><input type="checkbox" data-zeypier-allow-game="wuthering"> 鳴潮</label>
+                                    <label class="zeypier-check"><input type="checkbox" data-zeypier-allow-game="minecraft"> Minecraft</label>
+                                </fieldset>
                             </details>
                         </div>
 
+                        <section id="zeypier-display-card" class="setting-item-box zeypier-desktop-box hidden" aria-labelledby="zeypier-display-title">
+                            <div class="zeypier-box-header">
+                                <div class="setting-text">
+                                    <h4 id="zeypier-display-title" class="setting-label">仮想ディスプレイ</h4>
+                                    <p class="setting-desc">物理モニターを切った状態で使うための画面です。</p>
+                                </div>
+                                <span id="zeypier-virtual-display-status" class="zeypier-status" role="status"></span>
+                            </div>
+                            <div class="zeypier-mode-group" role="group" aria-label="接続モード">
+                                <button class="btn-secondary-sm" type="button" data-zeypier-display-mode="auto">自動</button>
+                                <button class="btn-secondary-sm" type="button" data-zeypier-display-mode="on">オン</button>
+                                <button class="btn-secondary-sm" type="button" data-zeypier-display-mode="off">オフ</button>
+                            </div>
+                            <p id="zeypier-display-mode-note" class="setting-desc"></p>
+                            <form id="zeypier-display-resolution" class="zeypier-resolution hidden">
+                                <label for="zeypier-resolution-mode" class="setting-label">解像度とリフレッシュレート</label>
+                                <div class="zeypier-host-actions">
+                                    <select id="zeypier-resolution-mode" class="m3-input-compact"></select>
+                                    <button class="btn-secondary-sm" type="submit">適用</button>
+                                </div>
+                            </form>
+                            <p id="zeypier-resolution-status" class="setting-desc" role="status"></p>
+                            <label class="zeypier-check"><input id="zeypier-virtual-display-only" type="checkbox"> 仮想画面だけを配信（次回の待機から）</label>
+                            <details class="transfer-disclosure zeypier-options">
+                                <summary>ドライバーのセットアップ</summary>
+                                <p class="setting-desc">インストーラー版では同梱ドライバーをセットアップできます。</p>
+                                <button id="btn-zeypier-open-display-package" class="btn-secondary-sm" type="button">ドライバーのフォルダーを開く</button>
+                                <p id="zeypier-display-package-path" class="setting-desc zeypier-path" aria-live="polite"></p>
+                            </details>
+                        </section>
+
+                        <details id="zeypier-browser-pairing" class="transfer-disclosure hidden">
+                            <summary>スマホのペアリング</summary>
+                            <p class="setting-desc">待機を停止してから、スマホに表示されたコードを入力します。</p>
+                            <form id="zeypier-pair-browser" class="zeypier-turn-box">
+                                <label for="zeypier-pair-code">スマホのペアリングコード</label>
+                                <input id="zeypier-pair-code" class="m3-input-compact" type="text" maxlength="134" autocomplete="off" required>
+                                <label for="zeypier-pair-comparison">スマホに表示された16文字の照合コード</label>
+                                <input id="zeypier-pair-comparison" class="m3-input-compact" type="text" maxlength="16" autocomplete="off" required>
+                                <div class="setting-actions">
+                                    <button class="btn-primary-sm" type="submit">この端末を登録</button>
+                                    <button id="zeypier-forget-browser" class="btn-secondary-sm" type="button">登録を解除</button>
+                                </div>
+                            </form>
+                            <p id="zeypier-pair-status" class="setting-desc" role="status"></p>
+                        </details>
                         <details class="transfer-disclosure" style="margin-top:0.75rem;">
                             <summary>
                                 <span>ネットワーク設定</span>
@@ -617,7 +664,7 @@
                             </summary>
                             <div class="zeypier-turn-box">
                                 <div class="setting-desc">
-                                    ふだんは空欄のままで、中継サーバーを使わず最速で直接接続（P2P）します。学校・会社・ホテルなど通信制限の厳しい Wi-Fi でどうしても繋がらない環境だけ、ご自身で用意した予備サーバー（TURN）を入力してください。
+                                    通常は空欄で直接接続します。中継が必要な場合は TURN サーバーを設定します。
                                 </div>
                                 <div class="zeypier-field-group">
                                     <label for="zeypier-turn-url" class="setting-label" style="font-size:0.84rem;">接続先 URL</label>

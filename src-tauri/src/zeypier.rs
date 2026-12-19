@@ -1,5 +1,6 @@
 use crate::Shared;
 use serde::Serialize;
+use sha2::{Digest, Sha256};
 use std::{
     fs,
     io::Write,
@@ -31,6 +32,7 @@ pub struct ZeypierHostState {
     proc_info: Mutex<Option<HostProcess>>,
     op_busy: AtomicBool,
     stop_generation: AtomicU64,
+    display_managed: AtomicBool,
 }
 
 struct OpGuard(Arc<ZeypierHostState>);
@@ -61,86 +63,51 @@ pub struct ZeypierHostStatus {
     pub ffmpeg_available: bool,
     pub pin_configured: bool,
     pub virtual_display_active: Option<bool>,
+    pub virtual_display_mode: String,
 }
 
 #[cfg(target_os = "windows")]
-fn virtual_display_active() -> Option<bool> {
-    use windows_sys::Win32::{
-        Devices::Display::{
-            GetDisplayConfigBufferSizes, QueryDisplayConfig, DISPLAYCONFIG_MODE_INFO,
-            DISPLAYCONFIG_OUTPUT_TECHNOLOGY_INDIRECT_VIRTUAL, DISPLAYCONFIG_PATH_INFO,
-            QDC_ONLY_ACTIVE_PATHS,
-        },
-        Foundation::{ERROR_INSUFFICIENT_BUFFER, ERROR_SUCCESS},
-        Graphics::Gdi::{EnumDisplayDevicesW, DISPLAY_DEVICEW, DISPLAY_DEVICE_ATTACHED_TO_DESKTOP},
-    };
+#[path = "zeypier_display.rs"]
+mod display;
 
-    // A hot-plug between the size query and the read can change the buffer sizes.
-    for _ in 0..3 {
-        let (mut path_count, mut mode_count) = (0, 0);
-        if unsafe {
-            GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &mut path_count, &mut mode_count)
-        } != ERROR_SUCCESS
-        {
-            return None;
-        }
-        if path_count == 0 {
-            return Some(false);
-        }
-        let mut paths = vec![DISPLAYCONFIG_PATH_INFO::default(); path_count as usize];
-        let mut modes = vec![DISPLAYCONFIG_MODE_INFO::default(); mode_count as usize];
-        match unsafe {
-            QueryDisplayConfig(
-                QDC_ONLY_ACTIVE_PATHS,
-                &mut path_count,
-                paths.as_mut_ptr(),
-                &mut mode_count,
-                modes.as_mut_ptr(),
-                std::ptr::null_mut(),
-            )
-        } {
-            ERROR_SUCCESS => {
-                paths.truncate(path_count as usize);
-                if paths.iter().any(|path| {
-                    path.targetInfo.targetAvailable != 0
-                        && path.targetInfo.outputTechnology
-                            == DISPLAYCONFIG_OUTPUT_TECHNOLOGY_INDIRECT_VIRTUAL
-                }) {
-                    return Some(true);
-                }
-                // VirtualDrivers registers an IDD adapter, but can report HDMI as its connector type.
-                for index in 0.. {
-                    let mut adapter = DISPLAY_DEVICEW {
-                        cb: std::mem::size_of::<DISPLAY_DEVICEW>() as u32,
-                        ..Default::default()
-                    };
-                    if unsafe { EnumDisplayDevicesW(std::ptr::null(), index, &mut adapter, 0) } == 0
-                    {
-                        break;
-                    }
-                    if adapter.StateFlags & DISPLAY_DEVICE_ATTACHED_TO_DESKTOP != 0 {
-                        let name = adapter.DeviceString.split(|ch| *ch == 0).next()?;
-                        if String::from_utf16_lossy(name)
-                            .eq_ignore_ascii_case("Virtual Display Driver")
-                        {
-                            return Some(true);
-                        }
-                    }
-                }
-                return Some(false);
-            }
-            ERROR_INSUFFICIENT_BUFFER => continue,
-            _ => return None,
-        }
+fn virtual_display_active() -> Option<bool> {
+    #[cfg(target_os = "windows")]
+    return display::active().ok().map(|source| source.is_some());
+    #[cfg(not(target_os = "windows"))]
+    None
+}
+
+#[tauri::command]
+pub fn zeypier_display_modes() -> Result<serde_json::Value, String> {
+    #[cfg(target_os = "windows")]
+    return display::modes();
+    #[cfg(not(target_os = "windows"))]
+    Err("Windows 専用の設定です".into())
+}
+
+#[tauri::command]
+pub fn zeypier_set_resolution(
+    state: State<'_, Arc<ZeypierHostState>>,
+    width: u32,
+    height: u32,
+    hz: u32,
+) -> Result<(), String> {
+    let _operation = OpGuard::try_acquire(state.inner())?;
+    #[cfg(target_os = "windows")]
+    {
+        let mode = [width, height, hz];
+        display::set_mode(mode)?;
+        let path = zeypier_data_dir()?.join("display-resolution.json");
+        let bytes = serde_json::to_vec(&mode).map_err(|err| err.to_string())?;
+        let temp = path.with_extension("tmp");
+        fs::write(&temp, bytes)
+            .and_then(|()| fs::rename(&temp, path))
+            .map_err(|err| format!("変更は適用されましたが保存できませんでした: {err}"))?;
+        Ok(())
     }
-    None
+    #[cfg(not(target_os = "windows"))]
+    Err("Windows 専用の設定です".into())
 }
-
-#[cfg(not(target_os = "windows"))]
-fn virtual_display_active() -> Option<bool> {
-    None
-}
-
 fn resolve_host_exe(app: &tauri::AppHandle) -> Option<PathBuf> {
     let mut candidates = Vec::new();
     if let Ok(res_dir) = app.path().resource_dir() {
@@ -305,6 +272,85 @@ pub fn stop_host_sync(state: &ZeypierHostState) {
 pub fn shutdown_host(app: &tauri::AppHandle) {
     if let Some(state) = app.try_state::<Arc<ZeypierHostState>>() {
         stop_host_sync(state.inner());
+        detach_managed_display(app, state.inner());
+    }
+}
+
+pub fn close_idle_display(app: &tauri::AppHandle) {
+    if let Some(state) = app.try_state::<Arc<ZeypierHostState>>() {
+        if !is_host_running(state.inner()) {
+            detach_managed_display(app, state.inner());
+        }
+    }
+}
+
+fn detach_managed_display(app: &tauri::AppHandle, state: &ZeypierHostState) {
+    if state.display_managed.swap(false, Ordering::SeqCst) {
+        let _ = apply_display_mode(app, "off");
+    }
+}
+
+fn saved_display_mode() -> String {
+    zeypier_data_dir()
+        .ok()
+        .and_then(|dir| fs::read_to_string(dir.join("display-mode")).ok())
+        .filter(|mode| matches!(mode.as_str(), "on" | "off" | "auto"))
+        .unwrap_or_else(|| "auto".into())
+}
+
+pub fn watch_display(app: tauri::AppHandle) {
+    #[cfg(target_os = "windows")]
+    std::thread::spawn(move || {
+        let state = app.state::<Arc<ZeypierHostState>>();
+        let mut previous_source = None;
+        loop {
+            if let Ok(_operation) = OpGuard::try_acquire(state.inner()) {
+                if let Ok(active) = display::active() {
+                    if active.is_some()
+                        && !is_host_running(state.inner())
+                        && saved_display_mode() != "on"
+                    {
+                        let _ = apply_display_mode(&app, "off");
+                        previous_source = None;
+                    } else {
+                        if active.is_some() && active != previous_source {
+                            restore_display_resolution();
+                        }
+                        previous_source = active;
+                    }
+                }
+            }
+            std::thread::sleep(Duration::from_secs(3));
+        }
+    });
+}
+
+#[cfg(target_os = "windows")]
+fn restore_display_resolution() {
+    let saved = zeypier_data_dir()
+        .ok()
+        .and_then(|dir| fs::read(dir.join("display-resolution.json")).ok())
+        .and_then(|bytes| serde_json::from_slice::<[u32; 3]>(&bytes).ok());
+    if let Some(mode) = saved.or_else(display::preferred_default) {
+        let _ = display::set_mode(mode);
+    }
+}
+
+fn apply_display_mode(app: &tauri::AppHandle, mode: &str) -> Result<(), String> {
+    let exe = resolve_host_exe(app).ok_or("待機ホストが見つかりません")?;
+    let result = Command::new(exe)
+        .args(["--display-mode", mode])
+        .output()
+        .map_err(|err| format!("画面制御を起動できません: {err}"))?;
+    if result.status.success() {
+        Ok(())
+    } else {
+        let error = String::from_utf8_lossy(&result.stderr);
+        Err(if error.trim().is_empty() {
+            format!("画面を切り替えられませんでした ({})", result.status)
+        } else {
+            error.trim().to_string()
+        })
     }
 }
 
@@ -320,6 +366,67 @@ fn zeypier_data_dir() -> Result<PathBuf, String> {
     Ok(dir)
 }
 
+fn pairing_public_key(code: &str) -> Result<Vec<u8>, String> {
+    let code = code.trim().strip_prefix("zp1-").unwrap_or("");
+    if code.len() != 130 || !code.starts_with("04") || !code.bytes().all(|b| b.is_ascii_hexdigit())
+    {
+        return Err("ペアリングコードの形式が正しくありません。".into());
+    }
+    (0..code.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&code[i..i + 2], 16).map_err(|e| e.to_string()))
+        .collect()
+}
+
+fn pairing_fingerprint(key: &[u8]) -> String {
+    format!("{:x}", Sha256::digest(key))
+}
+
+#[tauri::command]
+pub fn zeypier_pairing_status() -> Result<Option<String>, String> {
+    let path = zeypier_data_dir()?.join("paired-browser.key");
+    match fs::read(path) {
+        Ok(key) if key.len() == 65 && key[0] == 4 => Ok(Some(pairing_fingerprint(&key))),
+        Ok(_) => Err("登録内容を読めません。登録を解除してください。".into()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+#[tauri::command]
+pub fn zeypier_pair_browser(
+    state: State<'_, Arc<ZeypierHostState>>,
+    code: String,
+    comparison: String,
+) -> Result<(), String> {
+    let _op = OpGuard::try_acquire(state.inner())?;
+    if is_host_running(state.inner()) {
+        return Err("PC側で接続待機を停止してから登録してください。".into());
+    }
+    let key = pairing_public_key(&code)?;
+    if !pairing_fingerprint(&key)[..16].eq_ignore_ascii_case(comparison.trim()) {
+        return Err("スマホの照合コードと一致しません。".into());
+    }
+    let path = zeypier_data_dir()?.join("paired-browser.key");
+    let temp = path.with_extension(format!("{}.tmp", uuid::Uuid::new_v4()));
+    let result = fs::write(&temp, key).and_then(|()| fs::rename(&temp, path));
+    if let Err(err) = result {
+        let _ = fs::remove_file(temp);
+        return Err(format!("端末を登録できませんでした: {err}"));
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn zeypier_forget_browser(state: State<'_, Arc<ZeypierHostState>>) -> Result<(), String> {
+    let _op = OpGuard::try_acquire(state.inner())?;
+    match fs::remove_file(zeypier_data_dir()?.join("paired-browser.key")) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
 #[tauri::command]
 pub async fn zeypier_host_status(
     app: tauri::AppHandle,
@@ -332,7 +439,61 @@ pub async fn zeypier_host_status(
         ffmpeg_available: check_ffmpeg_available(host_exe.as_ref()),
         pin_configured: has_saved_pin(),
         virtual_display_active: virtual_display_active(),
+        virtual_display_mode: saved_display_mode(),
     })
+}
+
+#[tauri::command]
+pub async fn zeypier_set_display_mode(
+    app: tauri::AppHandle,
+    state: State<'_, Arc<ZeypierHostState>>,
+    mode: String,
+) -> Result<(), String> {
+    if !matches!(mode.as_str(), "on" | "off" | "auto") {
+        return Err("画面モードが無効です".into());
+    }
+    let _op = OpGuard::try_acquire(state.inner())?;
+    let running = is_host_running(state.inner());
+    let path = zeypier_data_dir()?.join("display-mode");
+    let tmp = path.with_extension("tmp");
+    fs::write(&tmp, &mode).map_err(|err| format!("画面モードを保存できません: {err}"))?;
+    if !running {
+        // Auto only attaches a monitor during standby. At rest it acts as Off.
+        if let Err(err) = apply_display_mode(&app, if mode == "on" { "on" } else { "off" }) {
+            let _ = fs::remove_file(&tmp);
+            return Err(err);
+        }
+        state.display_managed.store(mode == "on", Ordering::SeqCst);
+        #[cfg(target_os = "windows")]
+        if mode == "on" {
+            restore_display_resolution();
+        }
+    }
+    fs::rename(&tmp, path).map_err(|err| format!("画面モードを保存できません: {err}"))?;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn zeypier_open_display_package(
+    app: tauri::AppHandle,
+    state: State<'_, Arc<ZeypierHostState>>,
+) -> Result<String, String> {
+    if !cfg!(all(target_os = "windows", target_arch = "x86_64")) {
+        return Err("同梱ドライバは Windows x64 専用です".into());
+    }
+    let _op = OpGuard::try_acquire(state.inner())?;
+    if is_host_running(state.inner()) {
+        return Err("PC待機を停止してから仮想ディスプレイを設定してください".into());
+    }
+    let dir = app
+        .path()
+        .resource_dir()
+        .map_err(|err| format!("インストール先を取得できません: {err}"))?
+        .join("resources")
+        .join("virtual-display");
+    crate::virtual_display_setup::verify_package(&dir)?;
+    open::that(&dir).map_err(|err| format!("ドライバフォルダーを開けません: {err}"))?;
+    Ok(dir.to_string_lossy().into_owned())
 }
 
 #[tauri::command]
@@ -344,8 +505,21 @@ pub async fn zeypier_host_start(
     turn_json: String,
     tray_only: bool,
     forward_ports: Option<bool>,
+    virtual_display_only: Option<bool>,
+    allowed_games: Option<Vec<String>>,
 ) -> Result<(), String> {
     let _op = OpGuard::try_acquire(state.inner())?;
+    let allowed_games = allowed_games.unwrap_or_default();
+    if allowed_games.len() > 3
+        || allowed_games
+            .iter()
+            .any(|game| !matches!(game.as_str(), "genshin" | "wuthering" | "minecraft"))
+    {
+        return Err("ゲーム起動の許可設定が正しくありません。".into());
+    }
+    if !allowed_games.is_empty() && zeypier_pairing_status()?.is_none() {
+        return Err("ゲーム起動を許可する前にスマホを登録してください。".into());
+    }
     let generation = state.stop_generation.load(Ordering::SeqCst);
 
     if is_host_running(state.inner()) {
@@ -415,11 +589,21 @@ pub async fn zeypier_host_start(
     cmd.arg("--flickmemo");
     cmd.arg("--bridge-stdin").stdin(Stdio::piped());
     cmd.arg("--stop-file").arg(&stop_file);
+    cmd.arg("--display-mode-file")
+        .arg(bridge_dir.join("display-mode"));
     if tray_only {
         cmd.arg("--tray-only");
     }
     if forward_ports == Some(true) {
         cmd.arg("--forward-ports");
+    }
+    if !allowed_games.is_empty() {
+        cmd.arg("--allow-games").arg(allowed_games.join(","));
+    }
+    // An older host must fail on the unknown flag instead of silently
+    // opening a physical screen after ignoring an additive JSON field.
+    if virtual_display_only == Some(true) {
+        cmd.arg("--virtual-display-only");
     }
     if let Some(ff_dir) = ffmpeg_dir_candidate() {
         let cur_path = std::env::var_os("PATH").unwrap_or_default();
@@ -466,15 +650,20 @@ pub async fn zeypier_host_start(
         return Err("待機の開始中に停止が要求されました".into());
     }
     *guard = Some(HostProcess { child, stop_file });
+    state.display_managed.store(true, Ordering::SeqCst);
     Ok(())
 }
 
 #[tauri::command]
-pub async fn zeypier_host_stop(state: State<'_, Arc<ZeypierHostState>>) -> Result<(), String> {
+pub async fn zeypier_host_stop(
+    app: tauri::AppHandle,
+    state: State<'_, Arc<ZeypierHostState>>,
+) -> Result<(), String> {
     let _op = OpGuard::try_acquire(state.inner())?;
     let host_state = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         stop_host_sync(&host_state);
+        detach_managed_display(&app, &host_state);
     })
     .await
     .map_err(|_| "ホスト停止処理に失敗しました".to_string())?;

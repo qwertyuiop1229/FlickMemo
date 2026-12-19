@@ -1,2 +1,5 @@
 # Signed fixture bytes must survive Windows Git checkout unchanged.
 tests/fixtures/updater-synthetic.txt -text
+src-tauri/resources/virtual-display/MttVDD.inf -text
+src-tauri/resources/virtual-display/MttVDD.cat binary
+src-tauri/resources/virtual-display/MttVDD.dll binary

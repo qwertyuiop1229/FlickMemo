@@ -103,6 +103,14 @@ function createOverlayMarkup() {
           </div>
           <div id="zp-net-info" class="zp-mono-box zp-hidden">経路情報: 待機中</div>
           <button id="zp-connect-btn" type="button" class="zp-filled-btn full" disabled>接続する</button>
+          <details>
+            <summary>PCと端末をペアリング</summary>
+            <p class="zp-body">コードを作成し、PCのFlickMemo設定に貼り付けてください。</p>
+            <button id="zp-pairing-code-btn" type="button" class="zp-tonal-btn">ペアリングコードを表示</button>
+            <label for="zp-pairing-code">ペアリングコード</label>
+            <input id="zp-pairing-code" class="zp-input" type="text" readonly>
+            <p id="zp-pairing-status" class="zp-body" role="status"></p>
+          </details>
           <div style="display:flex;justify-content:center;">
             <button id="zp-setup-tools-btn" type="button" class="zp-text-btn">詳細・ログ</button>
           </div>
@@ -284,7 +292,7 @@ function createOverlayMarkup() {
 
         <div class="zp-sheet-section">
           <div class="zp-sheet-label">画質</div>
-          <div class="zp-sheet-desc">回線速度やゲーム用途に応じて解像度・フレームレート・ビットレートを切り替えます。</div>
+          <div class="zp-sheet-desc">配信の画質を調整します。仮想画面の解像度と Hz は PC 側で設定できます。</div>
           <div id="zp-q-seg" class="zp-seg-group q5">
             <button type="button" class="zp-seg-btn" data-q="0">標準60</button>
             <button type="button" class="zp-seg-btn" data-q="1">ゲーム60</button>
@@ -292,6 +300,16 @@ function createOverlayMarkup() {
             <button type="button" class="zp-seg-btn" data-q="3">原寸60</button>
             <button type="button" class="zp-seg-btn" data-q="4">軽量60</button>
           </div>
+          <details class="zp-quality-details">
+            <summary>カスタム画質</summary>
+            <form id="zp-custom-quality" class="zp-quality-form">
+              <label>最大幅（px、0 は原寸）<input name="width" type="number" min="0" max="3840" value="1920" required></label>
+              <label>フレームレート（fps）<input name="fps" type="number" min="1" max="120" value="60" required></label>
+              <label>ビットレート（Mbps）<input name="bitrate" type="number" min="1" max="25" value="8" required></label>
+              <button type="submit" class="zp-text-btn">配信に適用</button>
+            </form>
+            <div id="zp-custom-quality-status" class="zp-sheet-desc" role="status"></div>
+          </details>
         </div>
 
         <div class="zp-sheet-section">
@@ -338,6 +356,11 @@ function createOverlayMarkup() {
           <div id="zp-sheet-net" class="zp-mono-box">経路情報: 未接続</div>
           <div class="zp-row-switches">
             <button id="zp-ping-btn" type="button" class="zp-tonal-btn zp-compact" disabled>応答速度</button>
+            <button id="zp-browser-proof-btn" type="button" class="zp-tonal-btn zp-compact zp-hidden">登録端末か確認</button>
+            <button type="button" class="zp-tonal-btn zp-compact zp-hidden" data-zp-launch-game="genshin">HoYoPlay を開く</button>
+            <button type="button" class="zp-tonal-btn zp-compact zp-hidden" data-zp-launch-game="wuthering">Steam で鳴潮を起動</button>
+            <button type="button" class="zp-tonal-btn zp-compact zp-hidden" data-zp-launch-game="minecraft">Minecraft Launcher を開く</button>
+            <p id="zp-browser-proof-status" class="zp-body zp-hidden" role="status"></p>
             <button id="zp-kf-btn" type="button" class="zp-tonal-btn zp-compact" disabled>画面更新</button>
             <button id="zp-rel-btn" type="button" class="zp-tonal-btn zp-compact" disabled>キー解除</button>
           </div>
@@ -459,6 +482,8 @@ export function openZeypier({ auth, db, rtdbPrefix = 'zeypierRooms', turnConfig 
   let sessionRef = null;
   let unsubs = [];
   let unlocked = false;
+  let browserProofUntil = 0;
+  let pendingBrowserGame = '';
   let intentionalClose = false;
   let pingTimer = null;
   let healthTimer = null;
@@ -470,6 +495,7 @@ export function openZeypier({ auth, db, rtdbPrefix = 'zeypierRooms', turnConfig 
   let stallStrikes = 0;
   let waitingForDisplay = false;
   let framesOnChange = false;
+  let capturePipeline = '';
   let lastRecoveryAt = 0;
   let qualityIndex = 0;
   let monitors = [];
@@ -568,7 +594,13 @@ export function openZeypier({ auth, db, rtdbPrefix = 'zeypierRooms', turnConfig 
   }
 
   function sendControl(payload) {
-    if (controlDc && controlDc.readyState === 'open') controlDc.send(JSON.stringify(payload));
+    if (!controlDc || controlDc.readyState !== 'open') return false;
+    try {
+      controlDc.send(JSON.stringify(payload));
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   function sendUnreliable(payload) {
@@ -578,11 +610,11 @@ export function openZeypier({ auth, db, rtdbPrefix = 'zeypierRooms', turnConfig 
   }
 
   function sendUnreliableInput(payload) {
-    if (unlocked) sendUnreliable(payload);
+    if (unlocked && !waitingForDisplay) sendUnreliable(payload);
   }
 
   function sendReliableInput(payload) {
-    if (unlocked) sendControl(payload);
+    if (unlocked && (!waitingForDisplay || payload.action === 'up' || payload.type === 'release_all')) sendControl(payload);
   }
 
   function applyVideoTransform() {
@@ -729,11 +761,15 @@ export function openZeypier({ auth, db, rtdbPrefix = 'zeypierRooms', turnConfig 
 
   async function updateStats() {
     if (!pc) return;
+    const peer = pc;
     try {
-      const stats = await pc.getStats();
+      const stats = await peer.getStats();
+      if (pc !== peer) return;
       let pair = null;
+      let receiveFps = null;
       const cands = new Map();
       stats.forEach((r) => {
+        if (r.type === 'inbound-rtp' && r.kind === 'video' && Number.isFinite(r.framesPerSecond)) receiveFps = r.framesPerSecond;
         if (r.type === 'local-candidate' || r.type === 'remote-candidate') cands.set(r.id, r);
         if (r.type === 'candidate-pair' && (r.selected || r.nominated) && r.state === 'succeeded') pair = r;
       });
@@ -747,7 +783,9 @@ export function openZeypier({ auth, db, rtdbPrefix = 'zeypierRooms', turnConfig 
         const vw = dom.remoteVideo.videoWidth;
         const vh = dom.remoteVideo.videoHeight;
         const res = vw && vh ? ` | ${vw}x${vh}` : '';
-        const text = `${isV6 ? 'IPv6' : 'IPv4'} ${proto} | Local(${loc?.candidateType || '?'}) ${lip}:${loc?.port || '?'} <-> Remote(${rem?.candidateType || '?'}) ${rip}:${rem?.port || '?'}${res}`;
+        const fps = receiveFps === null ? '' : ` | 受信 ${Math.round(receiveFps)} fps`;
+        const pipeline = capturePipeline ? ` | ${capturePipeline}` : '';
+        const text = `${isV6 ? 'IPv6' : 'IPv4'} ${proto} | Local(${loc?.candidateType || '?'}) ${lip}:${loc?.port || '?'} <-> Remote(${rem?.candidateType || '?'}) ${rip}:${rem?.port || '?'}${res}${fps}${pipeline}`;
         dom.netInfo.textContent = text;
         dom.sheetNet.textContent = text;
       }
@@ -755,6 +793,11 @@ export function openZeypier({ auth, db, rtdbPrefix = 'zeypierRooms', turnConfig 
   }
 
   function cleanupConn({ returnToSetup = true } = {}) {
+    browserProofUntil = 0;
+    pendingBrowserGame = '';
+    root.querySelectorAll('[data-zp-launch-game]').forEach(button => button.classList.add('zp-hidden'));
+    q('zp-browser-proof-btn').classList.add('zp-hidden');
+    q('zp-browser-proof-status').classList.add('zp-hidden');
     connectionGeneration++;
     clipboardPullUntil = 0;
     stopWatchdogs();
@@ -769,6 +812,7 @@ export function openZeypier({ auth, db, rtdbPrefix = 'zeypierRooms', turnConfig 
     unlocked = false;
     waitingForDisplay = false;
     framesOnChange = false;
+    capturePipeline = '';
     dragLocked = false;
     gamepadMode = false;
     zoomScale = 1; panX = 0; panY = 0;
@@ -901,6 +945,11 @@ export function openZeypier({ auth, db, rtdbPrefix = 'zeypierRooms', turnConfig 
             if (!isCtrl) break;
             if (msg.ok) {
               unlocked = true;
+              q('zp-browser-proof-btn').classList.toggle('zp-hidden', msg.browserProofSupported !== true);
+              const games = Array.isArray(msg.allowedGames) ? msg.allowedGames : [];
+              root.querySelectorAll('[data-zp-launch-game]').forEach(button => {
+                button.classList.toggle('zp-hidden', !games.includes(button.dataset.zpLaunchGame));
+              });
               if (pendingVideo) {
                 showVideo(pendingVideo);
                 pendingVideo = null;
@@ -950,9 +999,36 @@ export function openZeypier({ auth, db, rtdbPrefix = 'zeypierRooms', turnConfig 
           case 'chat':
             appendLog('PC', msg.text || '');
             break;
+          case 'browser_proof_challenge':
+            if (isCtrl && unlocked && (msg.game || '') === pendingBrowserGame && Date.now() < browserProofUntil) {
+              const deadline = browserProofUntil;
+              const game = pendingBrowserGame;
+              import('./adminPairing.js').then(({ signBrowserProof }) => signBrowserProof(msg.browserNonce, game)).then(browserProof => {
+                if (isCurrent() && unlocked && browserProofUntil === deadline && Date.now() < deadline) {
+                  sendControl({ type: 'browser_proof_reply', browserNonce: msg.browserNonce, browserProof, game });
+                }
+              }).catch(() => {
+                if (isCurrent() && browserProofUntil === deadline) {
+                  browserProofUntil = 0;
+                  q('zp-browser-proof-status').textContent = 'このブラウザーの鍵を使えませんでした。';
+                }
+              });
+            }
+            break;
+          case 'browser_proof_result':
+            if (isCtrl && unlocked && (msg.game || '') === pendingBrowserGame && Date.now() < browserProofUntil) {
+              browserProofUntil = 0;
+              q('zp-browser-proof-status').textContent = pendingBrowserGame
+                ? (msg.ok ? 'PC にランチャーの起動を要求しました。' : msg.message || 'PC がゲームの起動を許可しませんでした。')
+                : (msg.ok ? 'PC に登録済みのブラウザーです。' : 'PC でこのブラウザーの登録を確認できませんでした。');
+            }
+            break;
           case 'pong':
             framesOnChange = msg.framesOnChange === true;
+            capturePipeline = msg.captureSource && msg.encoder ? `${msg.captureSource} / ${msg.encoder}` : '';
+            if (!dom.sheet.classList.contains('zp-hidden')) updateStats();
             if (msg.displayState === 'waiting' || msg.displayState === 'protected') {
+              if (!waitingForDisplay) releaseGameKeys();
               waitingForDisplay = true;
               dom.videoPlaceholder.textContent = msg.displayState === 'protected'
                 ? 'Windows の保護された画面を表示中です。PC 側で管理者確認またはロック解除を行ってください。'
@@ -1378,6 +1454,21 @@ export function openZeypier({ auth, db, rtdbPrefix = 'zeypierRooms', turnConfig 
   // UI Bindings
   listen(dom.exitBtn, 'click', () => { intentionalClose = true; destroy(); });
   listen(dom.connectBtn, 'click', () => startConnect().catch((err) => { appendLog('System', `接続エラー: ${err.message}`); cleanupConn({ returnToSetup: true }); }));
+  listen(q('zp-pairing-code-btn'), 'click', async (event) => {
+    const button = event.currentTarget;
+    const status = q('zp-pairing-status');
+    button.disabled = true;
+    try {
+      const { getAdminPairingCode } = await import('./adminPairing.js');
+      const { code, fingerprint } = await getAdminPairingCode();
+      q('zp-pairing-code').value = code;
+      status.textContent = `照合コード ${fingerprint.slice(0, 16)}`;
+    } catch {
+      status.textContent = 'このブラウザーで端末の鍵を保存できませんでした。';
+    } finally {
+      button.disabled = false;
+    }
+  });
   listen(dom.cancelPinBtn, 'click', () => { intentionalClose = true; cleanupConn({ returnToSetup: true }); });
   listen(dom.disconnectBtn, 'click', () => { intentionalClose = true; cleanupConn({ returnToSetup: true }); });
   listen(dom.reconnectBtn, 'click', () => {
@@ -1510,6 +1601,7 @@ export function openZeypier({ auth, db, rtdbPrefix = 'zeypierRooms', turnConfig 
   listen(dom.qSeg, 'click', (e) => {
     const b = e.target.closest('.zp-seg-btn');
     if (!b) return;
+    dom.sheet.querySelector('#zp-custom-quality-status').textContent = '';
     qualityIndex = Number(b.dataset.q) || 0;
     const preset = QUALITY_PRESETS[qualityIndex] || QUALITY_PRESETS[0];
     updateUIState();
@@ -1523,6 +1615,26 @@ export function openZeypier({ auth, db, rtdbPrefix = 'zeypierRooms', turnConfig 
     refocusStage(b);
   });
 
+  listen(dom.sheet.querySelector('#zp-custom-quality'), 'submit', (event) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const status = dom.sheet.querySelector('#zp-custom-quality-status');
+    const settings = new FormData(form);
+    const sent = sendControl({
+      type: 'stream_config',
+      maxWidth: Number(settings.get('width')),
+      fps: Number(settings.get('fps')),
+      bitrateMbps: Number(settings.get('bitrate')),
+      monitorIndex: activeMonitorIndex
+    });
+    if (sent === false) {
+      status.textContent = 'PC に接続してから適用してください。';
+      return;
+    }
+    qualityIndex = -1;
+    updateUIState();
+    status.textContent = '設定を PC に送信しました。';
+  });
   listen(dom.sensRange, 'input', (e) => {
     trackpadSens = Math.min(3.5, Math.max(0.5, Number(e.target.value) || 1.6));
     localStorage.setItem(TRACKPAD_SENS_KEY, String(trackpadSens));
@@ -1576,6 +1688,25 @@ export function openZeypier({ auth, db, rtdbPrefix = 'zeypierRooms', turnConfig 
   });
 
   listen(dom.pingBtn, 'click', () => sendUnreliable({ type: 'ping', ts: Date.now() }));
+  function requestBrowserProof(game = '') {
+    if (!unlocked || Date.now() < browserProofUntil) return;
+    const status = q('zp-browser-proof-status');
+    status.classList.remove('zp-hidden');
+    status.textContent = game ? 'PC にゲームの起動を確認しています。' : 'PC に登録を確認しています。';
+    const deadline = Date.now() + 15000;
+    browserProofUntil = deadline;
+    pendingBrowserGame = game;
+    sendControl({ type: 'browser_proof_begin', game });
+    setTimeout(() => {
+      if (browserProofUntil !== deadline) return;
+      browserProofUntil = 0;
+      status.textContent = '確認がタイムアウトしました。';
+    }, 15000);
+  }
+  listen(q('zp-browser-proof-btn'), 'click', () => requestBrowserProof());
+  root.querySelectorAll('[data-zp-launch-game]').forEach(button => {
+    listen(button, 'click', () => requestBrowserProof(button.dataset.zpLaunchGame));
+  });
   listen(dom.kfBtn, 'click', () => sendControl({ type: 'request_keyframe' }));
   listen(dom.relBtn, 'click', () => sendReliableInput({ type: 'release_all' }));
   listen(dom.chatForm, 'submit', (e) => {

@@ -11,6 +11,7 @@ mod receive_files;
 mod retry;
 mod startup;
 mod updates;
+mod virtual_display_setup;
 mod zeypier;
 
 use history_store::{Entry, Stats, Store};
@@ -309,6 +310,7 @@ async fn desktop_close(window: WebviewWindow, state: State<'_, Arc<Shared>>) -> 
             .map_err(|_| "画面を閉じられません".to_string())?;
         state.saved_hidden.store(true, Ordering::SeqCst);
         set_webview_sleep(&window, true);
+        zeypier::close_idle_display(window.app_handle());
         Ok(())
     }
 }
@@ -544,6 +546,20 @@ fn diagnostic_smoke(shared: Arc<Shared>) {
     });
 }
 fn main() {
+    #[cfg(target_os = "windows")]
+    match std::env::args_os()
+        .nth(1)
+        .as_deref()
+        .and_then(std::ffi::OsStr::to_str)
+    {
+        Some("--setup-virtual-display") => {
+            std::process::exit(virtual_display_setup::launch_setup(false))
+        }
+        Some("--update-virtual-display") => {
+            std::process::exit(virtual_display_setup::launch_setup(true))
+        }
+        _ => {}
+    }
     let diagnostic = std::env::args().any(|a| a == "--diagnostic-smoke");
     let mut builder = tauri::Builder::default();
     if !diagnostic {
@@ -583,8 +599,15 @@ fn main() {
             color_picker::desktop_color_pick,
             color_picker::desktop_color_clear,
             zeypier::zeypier_host_status,
+            zeypier::zeypier_pairing_status,
+            zeypier::zeypier_pair_browser,
+            zeypier::zeypier_forget_browser,
             zeypier::zeypier_host_start,
-            zeypier::zeypier_host_stop
+            zeypier::zeypier_host_stop,
+            zeypier::zeypier_open_display_package,
+            zeypier::zeypier_display_modes,
+            zeypier::zeypier_set_resolution,
+            zeypier::zeypier_set_display_mode
         ])
         .setup(move |app| {
             let directory = if diagnostic {
@@ -668,6 +691,9 @@ fn main() {
             app.manage(color_picker::start(shared.clone()));
             app.manage(Arc::new(updates::Updates::default()));
             app.manage(Arc::new(zeypier::ZeypierHostState::default()));
+            if !diagnostic {
+                zeypier::watch_display(app.handle().clone());
+            }
             history_sync::start(shared.clone());
             use tauri::{
                 menu::{Menu, MenuItem},
